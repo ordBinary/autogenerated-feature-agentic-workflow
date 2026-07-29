@@ -181,15 +181,10 @@ class Orchestrator:
             if axis:
                 stopped = f"budget:{axis}"
                 break
-            if critique.recommend_stop:
-                stopped = f"critic:{critique.reason_stop}"
-                break
 
             self.state.iteration += 1
             batch = self._iteration(critique)
-            critique = self.critic.review(
-                batch, self.state, self._diversity_safe()
-            )
+            critique = self.critic.review(batch, self.state)
             self._apply_bias(critique)
             log.info(
                 "iter %d: %d proposed, %d accepted (total %d)",
@@ -340,11 +335,8 @@ class Orchestrator:
 
     def _apply_bias(self, critique: Critique) -> None:
         """Hand the critic's exploration bias to the planner, if it accepts one."""
-        if isinstance(self.planner, TemplatePlanner):
-            if critique.op_bias:
-                self.planner.op_bias = critique.op_bias
-            if critique.column_bias:
-                self.planner.column_bias = critique.column_bias
+        if isinstance(self.planner, TemplatePlanner) and critique.column_bias:
+            self.planner.column_bias = critique.column_bias
 
         accepted_this_iter = any(
             c.iteration == self.state.iteration for c in self.state.accepted

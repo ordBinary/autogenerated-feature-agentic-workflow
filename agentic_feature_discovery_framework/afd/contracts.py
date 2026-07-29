@@ -253,21 +253,18 @@ class EvalResult:
 
 @dataclass
 class Budget:
-    """Hard stops. The loop is not allowed to run 'until it converges'.
+    """Hard stops. The loop must not run 'until it converges'.
 
-    Feature discovery loops fail open: they will happily burn a day of compute
-    generating variants of a feature that was already rejected. Every axis of
-    spend gets a ceiling and the orchestrator checks all of them.
+    Four axes, down from seven. The removed ones (max_candidates,
+    max_accepted, max_llm_calls) never stopped a run in practice because
+    max_evaluations always bound first: every candidate that survives
+    screening costs one evaluation, and the planner makes one LLM call per
+    iteration. They were ceilings on quantities that could not reach them.
     """
 
     max_iterations: int = 10
-    max_candidates: int = 500
     max_evaluations: int = 200  # model fits are the expensive resource
     max_seconds: float = 3600.0
-    max_llm_calls: int = 100
-    max_accepted: int = 50
-
-    # Stop early if the loop stops finding anything.
     patience_iterations: int = 3  # iterations with zero acceptances before halt
 
 
@@ -323,16 +320,10 @@ class RunState:
         been processed and the iteration silently does nothing.
         """
         b = self.budget
-        checks = [
-            ("max_candidates", self.n_candidates >= b.max_candidates),
-            ("max_evaluations", self.n_evaluations >= b.max_evaluations),
-            ("max_seconds", self.elapsed >= b.max_seconds),
-            ("max_llm_calls", self.n_llm_calls >= b.max_llm_calls),
-            ("max_accepted", len(self.accepted) >= b.max_accepted),
-        ]
-        for name, hit in checks:
-            if hit:
-                return name
+        if self.n_evaluations >= b.max_evaluations:
+            return "max_evaluations"
+        if self.elapsed >= b.max_seconds:
+            return "max_seconds"
         return None
 
     def budget_exhausted(self) -> str | None:

@@ -73,10 +73,9 @@ class TemplatePlanner:
     max_depth: int = 3
     name: str = "planner.template.v1"
 
-    # Exploration knobs, set by the orchestrator when memory shows collapse.
-    op_bias: tuple[str, ...] = ()
+    # Set by the orchestrator from the critic's refine targets, to steer
+    # sampling toward columns that have already measured well.
     column_bias: tuple[str, ...] = ()
-    bias_strength: float = 3.0
 
     def __post_init__(self) -> None:
         self._rng = random.Random(self.seed)
@@ -172,10 +171,7 @@ class TemplatePlanner:
         # A control arm that is structurally barred from the good
         # neighbourhood would make the LLM arm look better than it is, so the
         # comparison would be rigged before it started.
-        base = 1.0 / max(OPS[op_name].cost, 1) ** 0.5
-        if op_name in self.op_bias:
-            base *= self.bias_strength
-        return base
+        return 1.0 / max(OPS[op_name].cost, 1) ** 0.5
 
     def _pick_col(self, pool: list[str]) -> str:
         biased = [c for c in pool if c in self.column_bias]

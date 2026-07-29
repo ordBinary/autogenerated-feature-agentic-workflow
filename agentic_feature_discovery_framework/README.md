@@ -30,7 +30,7 @@ control arm.
 
 ## How it works
 
-Eight stages, defined once in [`workflow.md`](workflow.md) and implemented
+Eight stages, defined once in [`DESIGN.md`](DESIGN.md) and implemented
 under `afd/`:
 
 ```
@@ -41,7 +41,7 @@ Observe → Propose → Screen → Execute → Guard → Measure → Reflect →
 
 Stages are ordered by cost — microseconds, milliseconds, then tens of seconds —
 so the expensive stage only sees candidates that survived the cheap ones.
-[`architecture.md`](architecture.md) explains the module boundaries.
+[`DESIGN.md`](DESIGN.md) explains the module boundaries.
 
 ## The four design decisions that matter
 
@@ -92,15 +92,23 @@ positive result.
 
 ## Does it work?
 
-Measured, not asserted. See [`RESULTS.md`](RESULTS.md) for the full runs.
+Measured, not asserted. See [`DESIGN.md`](DESIGN.md) for the full runs.
 
-Short version: the **scorer is validated** on both a planted-signal oracle and
-real data — on IEEE-CIS it independently rates `count_by(card1)` (+0.0054),
-`mean_by(TransactionAmt, card1)` (+0.0036, snr 27.7) and
-`nunique_by(TransactionAmt, card1)` (+0.0035, snr 39.0) as STRONG against a
-0.869 baseline AUC, while rating null features NEUTRAL. The **control-arm loop**
-recovers planted signal on the oracle but is coverage-limited on real IEEE-CIS.
-That gap is the finding, and it is what the LLM arm exists to address.
+**The scorer is validated.** On real IEEE-CIS it independently rates
+`nunique_by(TransactionAmt, card1)` (+0.0076, snr 6.8),
+`mean_by(TransactionAmt, card1)` (+0.0056, snr 5.2) and `count_by(card1)`
+(+0.0039, snr 3.6) as STRONG against a 0.869 baseline, rates null features
+NEUTRAL, and calls `time_since_prev_by(TransactionDT, card1)` HARMFUL.
+
+**The loop has not yet made a defensible discovery on real data.** It recovered
+roughly 3 of 4 planted families on the synthetic oracle. On IEEE-CIS it
+accepted one feature, which a corrected variance estimator puts at snr 1.94 —
+below the bar it was accepted under. That is a probable false accept, and it is
+reported as such.
+
+The framework was built so this failure would be *detectable* rather than
+invisible. It was detected. Nothing here should be published before the runs in
+`DESIGN.md` Part 3 are repeated under the corrected configuration.
 
 ## Data
 
@@ -149,6 +157,6 @@ run whose configuration is not recorded cannot be defended afterwards.
   synthetic oracle is uncontaminated and is the cleaner comparison.
 - Single dataset. The framework is dataset-agnostic; the result is not.
 
-See [`REVIEW.md`](REVIEW.md) for an independent critical review of the
-methodology, and [`experiments/ieee_cis/README.md`](experiments/ieee_cis/README.md)
-for the full experimental design.
+[`DESIGN.md`](DESIGN.md) holds the workflow, the results and the open-problem
+list. [`experiments/ieee_cis/README.md`](experiments/ieee_cis/README.md) holds
+the experimental design.
