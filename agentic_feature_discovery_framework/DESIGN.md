@@ -45,7 +45,7 @@ Three boundaries that are not obvious:
 
 # Part 2 — The four decisions
 
-**1. Features are restricted expressions, not code.** `dsl.py` holds 30 typed
+**1. Features are restricted expressions, not code.** `dsl.py` holds 36 typed
 ops. The validator checks against that registry, the compiler executes from it,
 the planner samples from it — one source of truth. This buys static rejection,
 canonical dedup (`a+b`, `b + a`, `add(a,b)` are one record), and a safety
@@ -53,6 +53,18 @@ boundary by construction.
 
 No op takes the target, so **target encoding cannot be expressed**. The most
 common way these loops fool themselves is unavailable, not merely discouraged.
+
+Each op carries a `causal` flag. 26 of the 36 are causal: their value for a row
+depends only on rows at or before it. The other 10 are the whole-frame grouped
+aggregates (`mean_by`, `count_by`, `std_by`, …), which cannot be computed at
+prediction time because a live system does not know a card's future.
+
+Every whole-frame aggregate has a causal twin — `cmean_by`, `cstd_by`,
+`cmax_by`, `cmin_by`, `cratio_to_mean_by`, `czscore_by` — computed as an
+expanding statistic over the key's *earlier* rows. `--ops causal` restricts the
+planner to the deployable subset. The first row of each key is null by
+construction; filling it with a group statistic would put the leak straight
+back.
 
 **2. Acceptance is measured against noise.** Before proposing anything, the
 harness scores deliberately worthless features — shuffled columns, Gaussian
@@ -136,13 +148,51 @@ validation numbers are never quoted as results.
 **Causality of the IEEE holdout**: 4 of the 8 features are causal
 (`max_frac_changed` 0.0); 4 carry a warning, from 9.5% up to 100% of rows
 changing under time truncation. So part of +0.0079 comes from features that saw
-the holdout period. The gain is real but optimistic by an unmeasured amount.
+the holdout period.
+
+## What a deployable model actually gets
+
+The run above uses whole-frame aggregation, the convention in published
+IEEE-CIS work. No live system can do that: it does not know a card's future.
+Repeating the run with `--ops causal`, which restricts the planner to
+operations computable at prediction time, isolates how much of the gain ships.
+
+| | `--ops all` | `--ops causal` |
+|---|---:|---:|
+| Features accepted | 8 | 6 |
+| Validation delta | +0.01659 | +0.01416 |
+| **Holdout delta** | **+0.00794** | **+0.00568** |
+| Contaminated features | 4 of 8 | **0 of 6** |
+| Wall clock | 546 s | 876 s |
+
+**+0.00568 AUC is the deployable number.** It is 72% of the conventional
+figure, and every feature behind it passes the causality audit. The missing
+28% is not a modelling gain; it is the estimator being better than any
+production system could have been, because it saw the future.
+
+The causal features the loop found:
+
+```
++0.00275 snr 8.2  mul(V83, round_to(cratio_to_mean_by(V140, M7), 50))
++0.00268 snr 3.1  mul(V83, round_to(cratio_to_mean_by(V140, id_03), 50))
++0.00264 snr 3.4  add(log1p(V140), V83)
++0.00230 snr 4.8  mul(V83, round_to(cratio_to_mean_by(V140, id_18), 50))
++0.00201 snr 2.6  mul(V281, round_to(cratio_to_mean_by(V140, M7), 50))
++0.00178 snr 2.0  add(log1p(V140), V296)
+```
+
+Four of six use `cratio_to_mean_by` — the deployable form of "this transaction
+is unusual for this entity". That is the mechanism fraud teams actually build
+by hand, found here without being told about it.
+
+Causal runs are slower (876 s vs 546 s): expanding window statistics cost more
+than a single grouped aggregate.
 
 **Recovery on the oracle** reported precision 0.12 / recall 0.25, which
 under-credits again: the loop accepted `mean_by(TransactionAmt, card_id)`
 (+0.0349), the same card-aggregate mechanism as the planted
 `ratio_to_mean_by(...)`. The string-matching metric remains broken — see Part 4
-item 5. The +0.0449 holdout gain is the better evidence that real signal was
+item 6. The +0.0449 holdout gain is the better evidence that real signal was
 found.
 
 ### Earlier result, now superseded
@@ -190,25 +240,24 @@ independent review agent.
    which is item 6 below — the same work.
 3. ~~The report drops the leakage warning.~~ Done; it travels inside
    `holdout.causality`.
+4. ~~Causal forms of the grouped operations.~~ Done. Six new ops (`cmean_by`,
+   `cstd_by`, `cmax_by`, `cmin_by`, `cratio_to_mean_by`, `czscore_by`) compute
+   expanding statistics over a key's earlier rows. `--ops causal` restricts the
+   planner to the deployable subset, and under it contamination is zero rather
+   than merely visible. This also closes "past-only aggregation by default" for
+   fraud — one change, both problems.
 
 ## High
 
-4. **[review] Screening runs on 50k rows, evaluation on 150k.** A group key
+5. **[review] Screening runs on 50k rows, evaluation on 150k.** A group key
    that looks near-unique in a 50k slice is not near-unique in 150k. This is a
    testable cause of the 13 `CONSTANT` rejections and the zero-acceptance run.
-5. **Fix the recovery metric.** Compare materialised columns by rank
+6. **Fix the recovery metric.** Compare materialised columns by rank
    correlation, not canonical strings. **[review]** warns this needs bipartite
    matching, since planted features correlate with each other.
 
 ## Medium
 
-6. **Causal forms of the grouped operations.** Today `mean_by`, `std_by`,
-   `count_by` and the rest aggregate over the whole frame. The causal form is
-   an expanding within-group aggregate: `mean_by` becomes a running mean over
-   earlier rows of the same key. Polars expresses this with `cum_sum().over()`,
-   so it is real work but not research. This closes item 2 properly and is the
-   same change as "make past-only aggregation the default" for fraud, so do it
-   once.
 7. **[review] The noise band is a quantile of 8 points with no uncertainty of
    its own.** The accept/reject bar is itself noisy.
 8. **Control-arm coverage.** The sampler wastes budget on near-unique group

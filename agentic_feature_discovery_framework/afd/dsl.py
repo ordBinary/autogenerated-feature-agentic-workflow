@@ -45,6 +45,12 @@ class Op:
     # Ops that look backwards in time. These are legal but force the temporal
     # leakage checker to prove the frame is time-sorted first.
     temporal: bool = False
+    # True when the op's value for a row depends only on rows at or before it.
+    # A non-causal op is still useful and is conventional on IEEE-CIS, but it
+    # cannot be computed at prediction time in a live system, and it lets a
+    # feature see the period it is about to be scored on. Fraud deployment is
+    # strictly causal, so this flag is what `--ops causal` filters on.
+    causal: bool = True
     # Cost hint: grouped ops materialise a window and are much more expensive
     # than elementwise ones. The planner uses this to stay inside budget.
     cost: int = 1
@@ -123,29 +129,96 @@ _reg(Op("combine3", (CAT, CAT, CAT), CAT, _combine, cost=3,
 # way an automated loop fools itself, so the language simply cannot express it.
 
 _reg(Op("count_by", (CAT,), NUM, lambda g: pl.len().over(g), cost=4,
-        doc="Rows sharing this key. Velocity signal."))
+        causal=False, doc="Rows sharing this key. Velocity signal."))
 _reg(Op("freq", (CAT,), NUM, lambda g: pl.len().over(g) / pl.len(), cost=4,
-        doc="Share of rows with this key."))
+        causal=False, doc="Share of rows with this key."))
 _reg(Op("mean_by", (NUM, CAT), NUM, lambda x, g: x.mean().over(g), cost=4,
-        doc="Group mean of x."))
+        causal=False, doc="Group mean of x."))
 _reg(Op("std_by", (NUM, CAT), NUM, lambda x, g: x.std().over(g), cost=4,
-        doc="Group standard deviation of x."))
+        causal=False, doc="Group standard deviation of x."))
 _reg(Op("max_by", (NUM, CAT), NUM, lambda x, g: x.max().over(g), cost=4,
-        doc="Group maximum of x."))
+        causal=False, doc="Group maximum of x."))
 _reg(Op("min_by", (NUM, CAT), NUM, lambda x, g: x.min().over(g), cost=4,
-        doc="Group minimum of x."))
+        causal=False, doc="Group minimum of x."))
 _reg(Op("nunique_by", (NUM, CAT), NUM, lambda x, g: x.n_unique().over(g), cost=5,
-        doc="Distinct values of x within the group."))
+        causal=False, doc="Distinct values of x within the group."))
 _reg(Op("ratio_to_mean_by", (NUM, CAT), NUM,
-        lambda x, g: _safe_div(x, x.mean().over(g)), cost=4,
+        lambda x, g: _safe_div(x, x.mean().over(g)), cost=4, causal=False,
         doc="How anomalous this row's x is versus its group. The classic "
             "'this charge is 8x this card's normal spend' feature."))
 _reg(Op("zscore_by", (NUM, CAT), NUM,
         lambda x, g: _safe_div(x - x.mean().over(g), x.std().over(g)), cost=5,
-        doc="Standardised deviation from group mean."))
+        causal=False, doc="Standardised deviation from group mean."))
 _reg(Op("rank_by", (NUM, CAT), NUM,
-        lambda x, g: x.rank("average").over(g), cost=5,
+        lambda x, g: x.rank("average").over(g), cost=5, causal=False,
         doc="Rank of x within its group."))
+
+
+# -- causal grouped aggregations --------------------------------------------
+#
+# Expanding within-group statistics over STRICTLY EARLIER rows of the same key.
+# These are the deployable forms: at prediction time a live system knows the
+# history of a card, not its future, so `mean_by` is not computable and
+# `cmean_by` is.
+#
+# Two consequences worth stating.
+#
+# First, they are weaker. A whole-frame group mean is estimated from every row
+# of the group; an expanding mean starts at null and is noisy for a while. Some
+# of the lift that full-frame aggregation shows on IEEE-CIS is the estimate
+# being better than any deployed system could have. That difference is not a
+# bug in these ops, it is the part of the published numbers that does not ship.
+#
+# Second, the first row of every group is null by construction: there is no
+# earlier row to aggregate. That is correct and must not be filled with a
+# group statistic, which would reintroduce the leak.
+#
+# Implementation note: prior-sum is computed as `cum_sum().over(g) - x` rather
+# than `shift(1).cum_sum().over(g)` because the leading null of a shift
+# propagates through cum_sum in some polars versions, and the subtraction form
+# has no boundary case.
+
+
+def _prior_n(g: pl.Expr) -> pl.Expr:
+    """Count of strictly earlier rows sharing the key."""
+    return pl.int_range(pl.len()).over(g)
+
+
+def _cmean(x: pl.Expr, g: pl.Expr) -> pl.Expr:
+    n = _prior_n(g)
+    prior_sum = x.cum_sum().over(g) - x
+    return pl.when(n == 0).then(None).otherwise(prior_sum / n)
+
+
+def _cvar(x: pl.Expr, g: pl.Expr) -> pl.Expr:
+    """Sample variance over earlier rows. Null until two rows exist."""
+    n = _prior_n(g)
+    s = x.cum_sum().over(g) - x
+    ss = (x**2).cum_sum().over(g) - x**2
+    var = (ss - (s**2) / n) / (n - 1)
+    # Catastrophic cancellation can produce a small negative; clamp it.
+    return pl.when(n < 2).then(None).otherwise(pl.max_horizontal(var, pl.lit(0.0)))
+
+
+_reg(Op("cmean_by", (NUM, CAT), NUM, _cmean, cost=5, temporal=True,
+        doc="Mean of x over this key's EARLIER rows. Causal form of mean_by."))
+_reg(Op("cstd_by", (NUM, CAT), NUM,
+        lambda x, g: _cvar(x, g).sqrt(), cost=6, temporal=True,
+        doc="Standard deviation over this key's earlier rows."))
+_reg(Op("cmax_by", (NUM, CAT), NUM,
+        lambda x, g: x.shift(1).cum_max().over(g), cost=5, temporal=True,
+        doc="Largest earlier value of x for this key."))
+_reg(Op("cmin_by", (NUM, CAT), NUM,
+        lambda x, g: x.shift(1).cum_min().over(g), cost=5, temporal=True,
+        doc="Smallest earlier value of x for this key."))
+_reg(Op("cratio_to_mean_by", (NUM, CAT), NUM,
+        lambda x, g: _safe_div(x, _cmean(x, g)), cost=5, temporal=True,
+        doc="This row's x against the key's earlier average. The deployable "
+            "form of 'this charge is 8x this card's normal spend'."))
+_reg(Op("czscore_by", (NUM, CAT), NUM,
+        lambda x, g: _safe_div(x - _cmean(x, g), _cvar(x, g).sqrt()),
+        cost=6, temporal=True,
+        doc="Standardised deviation from the key's earlier mean."))
 
 # -- temporal ---------------------------------------------------------------
 # Strictly backward-looking. shift(1) over a frame sorted ascending by time
@@ -181,6 +254,21 @@ _reg(Op("day_offset", (TIME, NUM), CAT,
 
 TEMPORAL_OPS = frozenset(n for n, o in OPS.items() if o.temporal)
 GROUP_OPS = frozenset(n for n, o in OPS.items() if o.cost >= 4)
+CAUSAL_OPS = frozenset(n for n, o in OPS.items() if o.causal)
+NON_CAUSAL_OPS = frozenset(n for n, o in OPS.items() if not o.causal)
+
+
+def is_causal(expr: str) -> bool:
+    """True when every op in `expr` depends only on rows at or before its own.
+
+    Used by the planner to stay inside the deployable subset, and by the
+    reporting layer to say whether a quoted number could survive production.
+    """
+    import re as _re
+
+    return not any(
+        tok in NON_CAUSAL_OPS for tok in _re.findall(r"([A-Za-z_]\w*)\s*\(", expr)
+    )
 
 
 # ---------------------------------------------------------------------------

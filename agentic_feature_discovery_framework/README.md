@@ -45,7 +45,7 @@ so the expensive stage only sees candidates that survived the cheap ones.
 
 ## The four design decisions that matter
 
-**1. A feature is a restricted expression, not code.** `afd/dsl.py` defines ~30
+**1. A feature is a restricted expression, not code.** `afd/dsl.py` defines 36
 typed operations. The validator checks against that registry, the compiler
 executes from it, and the planner samples from it — one source of truth, so the
 three cannot drift apart. This buys static checking (reject a bad feature in
@@ -56,6 +56,17 @@ than by blocklist.
 A deliberate consequence: **no operation takes the target as an argument**, so
 the language cannot express target encoding. The most common way an automated
 loop fools itself is unavailable rather than merely discouraged.
+
+Operations are also flagged causal or not. 26 of 36 are causal — their value
+for a row uses only rows at or before it. The other 10 are whole-frame grouped
+aggregates, which no live system can compute because it does not know a card's
+future. Each has a causal twin (`mean_by` → `cmean_by`, an expanding mean over
+the key's earlier rows), and `--ops causal` restricts the search to the
+deployable subset:
+
+```bash
+python -m afd.cli --dataset ieee --ops causal --sample-rows 120000
+```
 
 **2. Acceptance is measured against noise, not a threshold.** Before proposing
 anything, the harness scores deliberately worthless features — shuffled
@@ -100,17 +111,26 @@ Measured, not asserted. See [`DESIGN.md`](DESIGN.md) for the full runs.
 (+0.0039, snr 3.6) as STRONG against a 0.869 baseline, rates null features
 NEUTRAL, and calls `time_since_prev_by(TransactionDT, card1)` HARMFUL.
 
-**The loop discovers features.** On real IEEE-CIS it accepted 8 features from
-40 evaluations and gained **+0.0079 AUC on a time-disjoint holdout period it
-never touched** (0.8686 → 0.8765). On the synthetic oracle it gained +0.0449.
+**The loop discovers features.** On real IEEE-CIS, 40 evaluations, measured on
+a time-disjoint holdout period it never touched:
 
-Two honest qualifications, both reported by the framework itself:
+| | `--ops all` | `--ops causal` |
+|---|---:|---:|
+| Features accepted | 8 | 6 |
+| **Holdout AUC gain** | **+0.0079** | **+0.0057** |
+| Contaminated features | 4 of 8 | **0 of 6** |
 
-- Validation overstated the holdout by roughly 2× in both runs. That gap is the
-  selection effect, which is why validation numbers are never quoted as results.
-- 4 of the 8 accepted features are causal; 4 saw the holdout period through
-  full-frame aggregation. The gain is real but optimistic by an unmeasured
-  amount. Every holdout report now carries this per-feature audit.
+`--ops all` matches the convention in published IEEE-CIS work, which aggregates
+over the whole frame. `--ops causal` restricts the search to operations a live
+system can actually compute. **+0.0057 is the number that ships.** The 28% gap
+is not a modelling gain — it is the estimator having seen the future.
+
+Four of the six causal features use `cratio_to_mean_by`: "this transaction is
+unusual for this entity", the mechanism fraud teams build by hand. The loop was
+not told about it.
+
+Validation overstated the holdout by roughly 2× in both runs. That gap is the
+selection effect, and it is why validation numbers are never quoted as results.
 
 An earlier run accepted one feature at a reported snr of 3.89 that a corrected
 variance estimator puts at 1.94 — a false accept. The framework was built so

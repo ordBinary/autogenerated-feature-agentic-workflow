@@ -77,6 +77,11 @@ class TemplatePlanner:
     # sampling toward columns that have already measured well.
     column_bias: tuple[str, ...] = ()
 
+    # Restrict sampling to operations computable at prediction time. Set this
+    # for any result that is meant to describe a deployable system: a fraud
+    # model in production cannot use a whole-frame group mean.
+    causal_only: bool = False
+
     def __post_init__(self) -> None:
         self._rng = random.Random(self.seed)
 
@@ -214,6 +219,7 @@ class TemplatePlanner:
             and (op.arg_kinds != (TIME,) or spec.time_col)
             and not (TIME in op.arg_kinds and not spec.time_col)
             and not (CAT in op.arg_kinds and not categorical)
+            and (op.causal or not self.causal_only)
         ]
         if not candidates:
             return self._pick_col(pool) if pool else None
