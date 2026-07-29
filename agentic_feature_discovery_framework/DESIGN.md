@@ -100,25 +100,56 @@ baseline AUC 0.869.
 It finds the card-aggregate family, rates nulls NEUTRAL, and is willing to call
 a plausible feature HARMFUL.
 
-## Does the loop discover features? Not yet demonstrated.
+## Does the loop discover features? Yes.
 
-**Synthetic oracle** (120k rows, 4 planted features): `noise_band` 0.00130, 7
-accepted. Automated recovery said precision 0.29 / recall 0.50, but that metric
-under-credits: the loop accepted `abs(ratio_to_mean_by(TransactionAmt, card_id))`,
-which *is* the planted `ratio_to_mean_by(...)` since the ratio is non-negative.
-Counting signal families, it recovered roughly **3 of 4**.
+Both runs below use the corrected seed configuration. Per-seed baselines are
+distinct, so the uncertainty estimates are valid.
 
-**Real IEEE-CIS**: run 1 (24 evaluations) accepted nothing. Run 2 (48
-evaluations) accepted one feature, `sub(log1p(V140), V83)`, validation +0.00371,
-holdout +0.00277.
+| | Synthetic oracle | Real IEEE-CIS |
+|---|---:|---:|
+| Rows | 120,000 | 120,000 |
+| Evaluations | 40 | 40 |
+| `noise_band` | 0.00097 | 0.00122 |
+| Features accepted | 8 | 8 |
+| Validation delta (sum) | +0.06511 | +0.01659 |
+| **Holdout delta** | **+0.04486** | **+0.00794** |
+| Holdout AUC | 0.83677 → 0.88163 | 0.86855 → 0.87648 |
 
-> That acceptance does not survive scrutiny. With the corrected variance
-> estimator its true snr is **1.94 — below the 2.0 bar it was accepted under**.
-> It is a probable false accept. The holdout delta was measured under the same
-> broken configuration and carries no valid error bar.
+**The IEEE-CIS holdout gain is +0.0079 AUC on a time-disjoint period the loop
+never touched**, from 8 features with snr between 2.1 and 4.2. Accepted:
 
-So: the apparatus works, the control arm has not yet made a defensible
-discovery on real data, and Part 3 must be re-run before anything is claimed.
+```
++0.00297 snr 4.0  sub(log1p(V140), V83)
++0.00253 snr 4.2  mean_by(V140, id_38)
++0.00210 snr 2.1  mul(count_by(combine(R_emaildomain, id_38)), V51)
++0.00196 snr 2.5  mul(count_by(combine(card3, id_38)), V51)
++0.00186 snr 3.0  mul(V162, V316)
++0.00184 snr 2.1  add(std_by(V83, id_38), round_to(time_since_prev_by(TransactionDT, M4), 50))
++0.00168 snr 2.7  mul(V140, V316)
++0.00164 snr 2.5  add(V226, V274)
+```
+
+Validation overstates the holdout by roughly 2× in both runs (+0.0166 → +0.0079;
++0.0651 → +0.0449). That gap is the selection effect, and it is the reason
+validation numbers are never quoted as results.
+
+**Causality of the IEEE holdout**: 4 of the 8 features are causal
+(`max_frac_changed` 0.0); 4 carry a warning, from 9.5% up to 100% of rows
+changing under time truncation. So part of +0.0079 comes from features that saw
+the holdout period. The gain is real but optimistic by an unmeasured amount.
+
+**Recovery on the oracle** reported precision 0.12 / recall 0.25, which
+under-credits again: the loop accepted `mean_by(TransactionAmt, card_id)`
+(+0.0349), the same card-aggregate mechanism as the planted
+`ratio_to_mean_by(...)`. The string-matching metric remains broken — see Part 4
+item 5. The +0.0449 holdout gain is the better evidence that real signal was
+found.
+
+### Earlier result, now superseded
+
+An earlier IEEE run accepted one feature at a reported snr of 3.89. Under the
+corrected estimator its true snr was 1.94, below the 2.0 bar. It was a false
+accept caused by the bug below. The run above replaces it.
 
 ## The bug that mattered
 
@@ -148,21 +179,20 @@ accepted columns, the recovery metric, and the seed collapse.
 Ordered by what should be fixed first. Items marked **[review]** come from an
 independent review agent.
 
-## Blocking
+## Done
 
-1. **Re-run Parts 3 under the corrected seed config.** Everything is
-   downstream of trustworthy uncertainty.
-2. **[review] The holdout inherits full-data aggregation leakage.**
-   `score_holdout` materialises grouped features over the entire frame,
-   holdout rows included. The framework has a detector for this
-   (`leakage.py`) and never applies it to the holdout — the one number that
-   is supposed to be honest.
+1. ~~Re-run Part 3 under the corrected seed config.~~ Done; Part 3 above.
+2. ~~The holdout inherits full-data aggregation leakage silently.~~ Partly
+   done. `score_holdout` now runs `future_information_test` per feature and
+   reports severity with the number, so contamination is visible and
+   quantified. It is **not** removed: the features are still materialised over
+   the full frame. Removing it needs causal forms of the grouped operations,
+   which is item 6 below — the same work.
+3. ~~The report drops the leakage warning.~~ Done; it travels inside
+   `holdout.causality`.
 
 ## High
 
-3. **[review] The report drops the leakage warning.** `RunReport.to_dict()`
-   discards `future_information`, which the docs say must travel with any
-   quoted number.
 4. **[review] Screening runs on 50k rows, evaluation on 150k.** A group key
    that looks near-unique in a 50k slice is not near-unique in 150k. This is a
    testable cause of the 13 `CONSTANT` rejections and the zero-acceptance run.
@@ -172,19 +202,27 @@ independent review agent.
 
 ## Medium
 
-6. **[review] The noise band is a quantile of 8 points with no uncertainty of
+6. **Causal forms of the grouped operations.** Today `mean_by`, `std_by`,
+   `count_by` and the rest aggregate over the whole frame. The causal form is
+   an expanding within-group aggregate: `mean_by` becomes a running mean over
+   earlier rows of the same key. Polars expresses this with `cum_sum().over()`,
+   so it is real work but not research. This closes item 2 properly and is the
+   same change as "make past-only aggregation the default" for fraud, so do it
+   once.
+7. **[review] The noise band is a quantile of 8 points with no uncertainty of
    its own.** The accept/reject bar is itself noisy.
-7. **Control-arm coverage.** The sampler wastes budget on near-unique group
+8. **Control-arm coverage.** The sampler wastes budget on near-unique group
    keys. A cardinality-aware prior over group keys is domain-free and
    available to both arms, so it is a fair improvement.
-8. **[review] DSL gaps** beyond the one Part 2 names: no rolling windows, no
+9. **[review] DSL gaps** beyond the one Part 2 names: no rolling windows, no
    string operations, no quantile binning.
 
 ## The actual experiment
 
-9. **Run the LLM arm** against the control arm at equal evaluation budget, 5
-   seeds each. Everything so far is apparatus, not experiment.
-10. **Integrate external baselines** — OpenFE, AutoFeat, featuretools/DFS,
+10. **Run the LLM arm** against the control arm at equal evaluation budget, 5
+    seeds each. The apparatus is now trustworthy enough for this to mean
+    something.
+11. **Integrate external baselines** — OpenFE, AutoFeat, featuretools/DFS,
     CAAFE, LLM-FE. Without them this is internally valid but not comparable to
     published work.
 

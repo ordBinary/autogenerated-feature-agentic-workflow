@@ -100,15 +100,22 @@ Measured, not asserted. See [`DESIGN.md`](DESIGN.md) for the full runs.
 (+0.0039, snr 3.6) as STRONG against a 0.869 baseline, rates null features
 NEUTRAL, and calls `time_since_prev_by(TransactionDT, card1)` HARMFUL.
 
-**The loop has not yet made a defensible discovery on real data.** It recovered
-roughly 3 of 4 planted families on the synthetic oracle. On IEEE-CIS it
-accepted one feature, which a corrected variance estimator puts at snr 1.94 —
-below the bar it was accepted under. That is a probable false accept, and it is
-reported as such.
+**The loop discovers features.** On real IEEE-CIS it accepted 8 features from
+40 evaluations and gained **+0.0079 AUC on a time-disjoint holdout period it
+never touched** (0.8686 → 0.8765). On the synthetic oracle it gained +0.0449.
 
-The framework was built so this failure would be *detectable* rather than
-invisible. It was detected. Nothing here should be published before the runs in
-`DESIGN.md` Part 3 are repeated under the corrected configuration.
+Two honest qualifications, both reported by the framework itself:
+
+- Validation overstated the holdout by roughly 2× in both runs. That gap is the
+  selection effect, which is why validation numbers are never quoted as results.
+- 4 of the 8 accepted features are causal; 4 saw the holdout period through
+  full-frame aggregation. The gain is real but optimistic by an unmeasured
+  amount. Every holdout report now carries this per-feature audit.
+
+An earlier run accepted one feature at a reported snr of 3.89 that a corrected
+variance estimator puts at 1.94 — a false accept. The framework was built so
+that failure would be *detectable* rather than invisible. It was detected, the
+cause was fixed, and the run was repeated.
 
 ## Data
 

@@ -592,10 +592,24 @@ class EvalHarness:
         """
         fold = self.protocol.take_holdout(time=self.time, y=self.y)
 
-        cols, names = [], []
+        cols, names, exprs = [], [], []
         for c in candidates:
             names.append(c if isinstance(c, str) else (c.name or c.expr))
+            exprs.append(c if isinstance(c, str) else c.expr)
             cols.append(self.compile_candidate(c))
+
+        # Causality audit of the holdout number itself.
+        #
+        # Grouped aggregations are materialised over the whole frame, holdout
+        # rows included, so a feature like mean_by(amt, card1) carries
+        # information from the period it is about to be scored on. The
+        # framework already has a detector for this and previously applied it
+        # only to validation folds -- that is, everywhere except the one
+        # number it asks the reader to trust.
+        #
+        # This does not make the holdout causal. It makes the contamination
+        # visible and quantified, so the number is never quoted without it.
+        contamination = self._audit_holdout_causality(exprs, cols)
 
         aug = (
             np.column_stack([self.base_matrix, *cols]) if cols else self.base_matrix
@@ -616,6 +630,7 @@ class EvalHarness:
             "baseline_auc": b,
             "with_features_auc": f,
             "holdout_delta": f - b,
+            "causality": contamination,
             "per_seed": {
                 str(s): {
                     "baseline": base_by_seed[s],
@@ -626,6 +641,60 @@ class EvalHarness:
             },
             "holdout_window": fold.meta,
         }
+
+    def _audit_holdout_causality(
+        self, exprs: list[str], cols: list[np.ndarray]
+    ) -> dict[str, Any]:
+        """Report, per feature, whether it depends on rows later in time.
+
+        Reuses `validate.leakage.future_information_test` rather than defining
+        a second notion of causality: two definitions would eventually
+        disagree, and the disagreement would surface as an argument about
+        which number was real.
+
+        Severity is reported, never enforced. Full-frame aggregation is the
+        convention on IEEE-CIS and rejecting it here would put this framework
+        out of step with every published result on the dataset. The position
+        taken is that the practice is acceptable and hiding it is not.
+        """
+        out: dict[str, Any] = {
+            "note": (
+                "Grouped aggregations are computed over the full frame, so a "
+                "non-causal feature has seen the holdout period. The holdout "
+                "delta is optimistic by an unmeasured amount when "
+                "any_non_causal is true."
+            ),
+            "any_non_causal": False,
+            "features": [],
+        }
+        if self.time is None or not exprs:
+            out["note"] = "No time column; causality test not applicable."
+            return out
+        try:
+            from ..validate.leakage import future_information_test
+        except Exception as e:  # pragma: no cover
+            out["note"] = f"causality test unavailable: {e}"
+            return out
+
+        for expr, col in zip(exprs, cols):
+            try:
+                r = future_information_test(
+                    expr,
+                    self.frame,
+                    self.spec,
+                    full_column=pl.Series(values=col),
+                )
+                entry = {
+                    "expr": expr,
+                    "severity": r.get("severity"),
+                    "max_frac_changed": r.get("max_frac_changed"),
+                }
+                if r.get("severity") != "ok":
+                    out["any_non_causal"] = True
+            except Exception as e:
+                entry = {"expr": expr, "severity": "error", "error": str(e)[:200]}
+            out["features"].append(entry)
+        return out
 
     # -- reporting ----------------------------------------------------------
 
