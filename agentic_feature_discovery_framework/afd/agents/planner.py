@@ -1,0 +1,411 @@
+"""Planners: the agents that decide which features to try.
+
+Two implementations, and the relationship between them is the experiment.
+
+`TemplatePlanner` samples type-correct expressions from the op registry. It has
+no language model, no domain knowledge and no idea what fraud is. It is the
+control arm.
+
+`LLMPlanner` prompts a language model with the schema, the op registry and a
+digest of what has already been tried.
+
+The research claim of this framework is only ever "LLM planning beats random
+type-correct sampling under an equal evaluation budget". Without the control
+arm that claim cannot be made, because a loop that evaluates 200 random
+features on IEEE-CIS will also find some that work -- the dataset is generous.
+Most published AutoFE results omit this comparison, which is precisely why they
+are hard to trust.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+from dataclasses import dataclass
+from typing import Callable, Protocol
+
+from ..contracts import DatasetSpec, FeatureCandidate, RunState
+from ..dsl import CAT, CONST, NUM, OPS, TIME, canonicalize, op_summary
+
+# Constants each op is willing to take as a literal argument. Keeping this
+# table small is deliberate: an unbounded literal space lets the sampler waste
+# its budget exploring `round_to(x, 37)` variants that differ only by noise.
+_CONST_CHOICES: dict[str, list[float]] = {
+    "round_to": [1, 5, 10, 50, 100],
+    "fillna": [0, -1, -999],
+}
+_DEFAULT_CONSTS = [0, 1, 10]
+
+
+class Planner(Protocol):
+    """What the orchestrator requires of any planner."""
+
+    name: str
+
+    def propose(
+        self,
+        spec: DatasetSpec,
+        state: RunState,
+        memory_digest: str = "",
+        n: int = 10,
+    ) -> list[FeatureCandidate]:
+        ...
+
+
+# ---------------------------------------------------------------------------
+# Control arm
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class TemplatePlanner:
+    """Type-directed random sampling over the op registry.
+
+    Generation is type-driven rather than string-driven: to build a NUM the
+    sampler picks an op that returns NUM and then recursively fills its
+    argument kinds. Every expression it emits is therefore well-typed by
+    construction, so the static validator's type check only ever fires on
+    LLM output -- which is exactly the diagnostic we want from it.
+    """
+
+    seed: int = 0
+    max_depth: int = 3
+    name: str = "planner.template.v1"
+
+    # Exploration knobs, set by the orchestrator when memory shows collapse.
+    op_bias: tuple[str, ...] = ()
+    column_bias: tuple[str, ...] = ()
+    bias_strength: float = 3.0
+
+    def __post_init__(self) -> None:
+        self._rng = random.Random(self.seed)
+
+    # -- public ------------------------------------------------------------
+
+    def propose(
+        self,
+        spec: DatasetSpec,
+        state: RunState,
+        memory_digest: str = "",
+        n: int = 10,
+    ) -> list[FeatureCandidate]:
+        """Emit up to n distinct, well-typed candidates.
+
+        `memory_digest` is ignored -- that asymmetry is the point of the
+        control arm. Duplicate suppression still applies, since re-proposing
+        an expression already seen this run would waste budget without
+        testing anything.
+        """
+        numeric = spec.numeric()
+        categorical = spec.categorical()
+        if not numeric:
+            return []
+
+        out: list[FeatureCandidate] = []
+        seen_local: set[str] = set()
+        # Bounded attempts: the sampler can stall when a schema admits few
+        # legal expressions, and an unbounded while-loop would hang the run.
+        for _ in range(n * 40):
+            if len(out) >= n:
+                break
+            expr = self._gen(NUM, spec, numeric, categorical, depth=0)
+            if expr is None:
+                continue
+            try:
+                canon = canonicalize(expr)
+            except ValueError:
+                continue
+            if canon in seen_local or canon in state.seen_canonical:
+                continue
+            if self._degenerate(expr, canon):
+                continue
+            seen_local.add(canon)
+            out.append(
+                FeatureCandidate(
+                    expr=expr,
+                    hypothesis="(random type-correct sample; no hypothesis)",
+                    proposed_by=self.name,
+                    iteration=state.iteration,
+                )
+            )
+        return out
+
+    def refine(
+        self, parent: FeatureCandidate, spec: DatasetSpec, n: int = 3
+    ) -> list[FeatureCandidate]:
+        """Mutate an accepted feature into near neighbours.
+
+        This is the concrete form of "the critic proposes refinements": rather
+        than free-associating, it perturbs one leaf of a expression that already
+        measured well. Cheap, and it exploits the fact that good features tend
+        to come in families (swap card1 for card2, wrap in a ratio).
+        """
+        numeric, categorical = spec.numeric(), spec.categorical()
+        out: list[FeatureCandidate] = []
+        for _ in range(n * 10):
+            if len(out) >= n:
+                break
+            expr = self._mutate(parent.expr, numeric, categorical)
+            if expr is None or expr == parent.expr:
+                continue
+            try:
+                canonicalize(expr)
+            except ValueError:
+                continue
+            out.append(
+                FeatureCandidate(
+                    expr=expr,
+                    hypothesis=f"refinement of {parent.expr}",
+                    proposed_by=f"{self.name}.refine",
+                    parent_id=parent.id,
+                )
+            )
+        return out
+
+    # -- generation --------------------------------------------------------
+
+    def _weight(self, op_name: str) -> float:
+        # Mild cost preference (1/sqrt) rather than a strong one (1/cost).
+        # The strong version starves the grouped-aggregation ops, which on
+        # IEEE-CIS are the family the best known hand-built features live in.
+        # A control arm that is structurally barred from the good
+        # neighbourhood would make the LLM arm look better than it is, so the
+        # comparison would be rigged before it started.
+        base = 1.0 / max(OPS[op_name].cost, 1) ** 0.5
+        if op_name in self.op_bias:
+            base *= self.bias_strength
+        return base
+
+    def _pick_col(self, pool: list[str]) -> str:
+        biased = [c for c in pool if c in self.column_bias]
+        if biased and self._rng.random() < 0.5:
+            return self._rng.choice(biased)
+        return self._rng.choice(pool)
+
+    def _gen(
+        self,
+        kind: str,
+        spec: DatasetSpec,
+        numeric: list[str],
+        categorical: list[str],
+        depth: int,
+    ) -> str | None:
+        if kind == TIME:
+            return spec.time_col
+
+        if kind == CONST:
+            return None  # handled by the caller, which knows the op
+
+        at_leaf = depth >= self.max_depth
+        if kind == NUM:
+            pool = numeric
+            # Bias toward terminating: deep trees are expensive to evaluate
+            # and rarely more predictive than shallow ones.
+            if at_leaf or self._rng.random() < 0.35 + 0.2 * depth:
+                return self._pick_col(pool) if pool else None
+        else:  # CAT
+            pool = categorical
+            if at_leaf or not pool:
+                return self._pick_col(pool) if pool else None
+            if self._rng.random() < 0.55:
+                return self._pick_col(pool)
+
+        candidates = [
+            name
+            for name, op in OPS.items()
+            if op.returns == kind
+            and (op.arg_kinds != (TIME,) or spec.time_col)
+            and not (TIME in op.arg_kinds and not spec.time_col)
+            and not (CAT in op.arg_kinds and not categorical)
+        ]
+        if not candidates:
+            return self._pick_col(pool) if pool else None
+
+        weights = [self._weight(c) for c in candidates]
+        op_name = self._rng.choices(candidates, weights=weights, k=1)[0]
+        op = OPS[op_name]
+
+        args: list[str] = []
+        for ak in op.arg_kinds:
+            if ak == CONST:
+                choices = _CONST_CHOICES.get(op_name, _DEFAULT_CONSTS)
+                args.append(str(self._rng.choice(choices)))
+                continue
+            sub = self._gen(ak, spec, numeric, categorical, depth + 1)
+            if sub is None:
+                return None
+            args.append(sub)
+        return f"{op_name}({', '.join(args)})"
+
+    def _mutate(
+        self, expr: str, numeric: list[str], categorical: list[str]
+    ) -> str | None:
+        """Swap one column identifier for another of plausibly the same kind."""
+        names = sorted(set(re.findall(r"\b[A-Za-z_]\w*\b", expr)) - set(OPS))
+        cols = [n for n in names if n in numeric or n in categorical]
+        if not cols:
+            return None
+        target = self._rng.choice(cols)
+        pool = numeric if target in numeric else categorical
+        alts = [c for c in pool if c != target]
+        if not alts:
+            return None
+        repl = self._rng.choice(alts)
+        return re.sub(rf"\b{re.escape(target)}\b", repl, expr, count=1)
+
+    @staticmethod
+    def _degenerate(expr: str, canon: str) -> bool:
+        """Cheap pre-filter for expressions the validator would reject anyway.
+
+        Catching these here keeps the rejection log meaningful: it should
+        record features that failed for interesting reasons, not a flood of
+        `div(x, x)` the sampler produced by accident.
+        """
+        if "(" not in expr:
+            return True  # a bare column is not a new feature
+        for fn in ("div", "sub"):
+            for m in re.finditer(rf"{fn}\(([^(),]+),\s*([^(),]+)\)", canon):
+                if m.group(1).strip() == m.group(2).strip():
+                    return True
+        return False
+
+
+# ---------------------------------------------------------------------------
+# LLM arm
+# ---------------------------------------------------------------------------
+
+_PROMPT = """You are proposing candidate features for a tabular {task} problem.
+
+## Dataset
+{schema}
+
+## Feature language
+Features MUST be single expressions in this restricted language. No Python, no
+imports, no attribute access, no assignment. Available operations:
+
+{ops}
+
+Column names are used as bare identifiers. The time column is `{time_col}`.
+
+## What has already been tried
+{memory}
+
+## Your task
+Propose {n} NEW candidate features. Requirements:
+- Each must be a valid expression in the language above, well-typed
+  (numeric args where numeric is expected, categorical args as group keys).
+- Do NOT reference the target column `{target}` in any way.
+- Do NOT repeat anything listed under "already tried".
+- Prefer features that encode a mechanism you can state in one sentence.
+  A hypothesis you cannot justify is a random sample with extra steps.
+
+Return ONLY a JSON array, no prose:
+[{{"hypothesis": "one sentence on why this should predict the target",
+   "expr": "the expression"}}]
+"""
+
+
+@dataclass
+class LLMPlanner:
+    """Prompts a language model, then hands output to the same validator.
+
+    The planner is given no more information than the control arm: schema,
+    op registry, and memory. In particular it never sees target-conditioned
+    statistics -- see the comment in afd/data/schema.py. If the LLM were shown
+    per-column correlations with the target it would trivially "discover" the
+    best features and the comparison would be meaningless.
+    """
+
+    client: Callable[[str], str]
+    name: str = "planner.llm.v1"
+    task: str = "binary classification (fraud detection)"
+
+    def propose(
+        self,
+        spec: DatasetSpec,
+        state: RunState,
+        memory_digest: str = "",
+        n: int = 10,
+    ) -> list[FeatureCandidate]:
+        prompt = _PROMPT.format(
+            task=self.task,
+            schema=spec.to_prompt_json(),
+            ops=op_summary(),
+            time_col=spec.time_col or "(none)",
+            memory=memory_digest or "(nothing yet -- this is the first iteration)",
+            n=n,
+            target=spec.target,
+        )
+        raw = self.client(prompt)
+        state.n_llm_calls += 1
+        return [
+            FeatureCandidate(
+                expr=item["expr"],
+                hypothesis=item.get("hypothesis", ""),
+                proposed_by=self.name,
+                iteration=state.iteration,
+            )
+            for item in parse_llm_features(raw)
+        ]
+
+
+def parse_llm_features(raw: str) -> list[dict]:
+    """Extract the feature list from a model response.
+
+    Tolerant by design: a planner that throws away a whole batch because the
+    model wrapped its JSON in a code fence is a planner that silently wastes
+    budget. Malformed individual entries are dropped, not raised on.
+    """
+    text = raw.strip()
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if fence:
+        text = fence.group(1).strip()
+    start, end = text.find("["), text.rfind("]")
+    if start == -1 or end == -1 or end < start:
+        return []
+    try:
+        data = json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(data, list):
+        return []
+    out = []
+    for item in data:
+        if isinstance(item, dict) and isinstance(item.get("expr"), str):
+            out.append(item)
+    return out
+
+
+def anthropic_client(
+    model: str = "claude-sonnet-5", max_tokens: int = 4096
+) -> Callable[[str], str]:
+    """Build an LLM client backed by the Anthropic API.
+
+    Sonnet is the default rather than Opus because the planner is the highest
+    call-volume component in the loop and the task -- emit well-formed
+    expressions against a fixed grammar -- is not reasoning-limited. Pass
+    model="claude-opus-5" when studying whether planning quality is the
+    bottleneck.
+
+    Imported lazily so the framework runs end-to-end with the control arm on a
+    machine that has no API key and no SDK installed.
+    """
+
+    def call(prompt: str) -> str:
+        try:
+            import anthropic
+        except ImportError as e:  # pragma: no cover
+            raise RuntimeError(
+                "anthropic SDK not installed; use TemplatePlanner or "
+                "`pip install anthropic`"
+            ) from e
+        client = anthropic.Anthropic()
+        msg = client.messages.create(
+            model=model,
+            max_tokens=max_tokens,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return "".join(b.text for b in msg.content if b.type == "text")
+
+    return call

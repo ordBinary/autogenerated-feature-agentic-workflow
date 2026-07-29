@@ -1,0 +1,14 @@
+# Datasets are large and redistributable only from their original source.
+data/raw/
+data/processed/
+
+# Run artefacts
+runs/
+**/memory/store/
+*.log
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/

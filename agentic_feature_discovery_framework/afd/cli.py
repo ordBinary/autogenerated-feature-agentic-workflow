@@ -1,0 +1,165 @@
+"""Command-line entry point.
+
+    python -m afd.cli --dataset synthetic --iterations 5
+    python -m afd.cli --dataset ieee --sample-rows 120000 --evaluations 60
+
+The synthetic dataset is the default on purpose. It is the only configuration
+in which the correct answer is known, so it is the one to run first and the one
+to re-run after any change to the harness or the validator.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+import time
+
+import numpy as np
+
+from .agents.critic import RuleCritic
+from .agents.planner import LLMPlanner, TemplatePlanner, anthropic_client
+from .contracts import Budget
+from .evaluation.harness import EvalHarness, HarnessConfig
+from .evaluation.protocol import TemporalProtocol
+from .memory.store import MemoryStore
+from .orchestrator import LoopConfig, Orchestrator
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="afd", description=__doc__)
+    p.add_argument("--dataset", choices=["synthetic", "ieee"], default="synthetic")
+    p.add_argument("--planner", choices=["template", "llm"], default="template")
+    p.add_argument("--model", default="claude-sonnet-5", help="model for --planner llm")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--rows", type=int, default=100_000, help="synthetic row count")
+    p.add_argument("--sample-rows", type=int, default=120_000, help="ieee slice size")
+    p.add_argument("--iterations", type=int, default=6)
+    p.add_argument("--evaluations", type=int, default=80)
+    p.add_argument("--minutes", type=float, default=45.0)
+    p.add_argument(
+        "--patience",
+        type=int,
+        default=3,
+        help="Iterations without an acceptance before halting.",
+    )
+    p.add_argument("--proposals", type=int, default=12, help="proposals per iteration")
+    p.add_argument("--n-seeds", type=int, default=3, help="model seeds per fold")
+    p.add_argument("--folds", type=int, default=3)
+    p.add_argument(
+        "--memory-dir",
+        default=None,
+        help=(
+            "Share a memory store across runs. Default is an isolated store "
+            "per run: cross-run dedup is correct for a continuing research "
+            "program but fatal for replicate runs, since the second run of a "
+            "seed would reject every candidate the first already tried."
+        ),
+    )
+    p.add_argument(
+        "--base-cols",
+        choices=["auto", "ieee-core"],
+        default="auto",
+        help=(
+            "Baseline feature set. 'ieee-core' uses TransactionAmt, C1-C14, "
+            "D1-D15 and dist1/dist2 rather than all 394 columns. The V1-V339 "
+            "block is anonymised, largely redundant, and dominates fit time "
+            "without changing what the loop is being asked to discover."
+        ),
+    )
+    p.add_argument("--quiet", action="store_true")
+    return p
+
+
+# A defensible, compact baseline for IEEE-CIS. Fixed rather than selected on
+# the data, so it cannot be tuned to flatter a particular run.
+IEEE_CORE = (
+    ["TransactionAmt", "dist1", "dist2"]
+    + [f"C{i}" for i in range(1, 15)]
+    + [f"D{i}" for i in range(1, 16)]
+)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    logging.basicConfig(
+        level=logging.WARNING if args.quiet else logging.INFO,
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+    )
+
+    ground_truth = None
+    if args.dataset == "synthetic":
+        from .data.synthetic import make_synthetic
+
+        frame, spec, ground_truth = make_synthetic(n_rows=args.rows, seed=args.seed)
+    else:
+        from .data.ieee import load_ieee
+
+        frame, spec = load_ieee(sample_rows=args.sample_rows)
+
+    y = frame[spec.target].to_numpy().astype(np.int8)
+
+    base_columns = None
+    if args.base_cols == "ieee-core":
+        present = set(frame.columns)
+        base_columns = [c for c in IEEE_CORE if c in present]
+
+    protocol = TemporalProtocol(n_folds=args.folds, seed=args.seed)
+    harness = EvalHarness(
+        frame=frame,
+        y=y,
+        spec=spec,
+        protocol=protocol,
+        config=HarnessConfig(n_seeds=args.n_seeds, seed_base=args.seed),
+        base_columns=base_columns,
+    )
+
+    if args.planner == "llm":
+        planner = LLMPlanner(client=anthropic_client(model=args.model))
+    else:
+        planner = TemplatePlanner(seed=args.seed)
+
+    memory_dir = args.memory_dir
+    if memory_dir is None:
+        # Unique per invocation, so re-running the same seed reproduces the
+        # same result instead of finding everything already tried.
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        memory_dir = f"runs/memory-{args.dataset}-{args.planner}-s{args.seed}-{stamp}"
+
+    orch = Orchestrator(
+        frame=frame,
+        spec=spec,
+        harness=harness,
+        store=MemoryStore(memory_dir),
+        planner=planner,
+        critic=RuleCritic(),
+        budget=Budget(
+            max_iterations=args.iterations,
+            max_evaluations=args.evaluations,
+            max_seconds=args.minutes * 60,
+            patience_iterations=args.patience,
+        ),
+        config=LoopConfig(proposals_per_iteration=args.proposals),
+        seed=args.seed,
+    )
+
+    report = orch.run()
+    summary = report.to_dict()
+
+    # The recovery report is the only objective measure of whether the loop
+    # works, so it is printed for synthetic runs rather than buried in JSON.
+    if ground_truth is not None:
+        from .data.synthetic import recovery_report
+
+        summary["recovery"] = recovery_report(
+            [c.expr for c in report.accepted], ground_truth
+        )
+
+    print(json.dumps(summary, indent=2, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

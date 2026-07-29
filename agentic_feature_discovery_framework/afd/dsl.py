@@ -1,0 +1,331 @@
+"""The feature expression language: one registry, three consumers.
+
+Design decision worth stating plainly, because it shapes everything else:
+a feature is a *restricted expression*, not free-form Python.
+
+The alternative -- letting an LLM emit arbitrary pandas code and exec'ing it --
+is more expressive but gives up three things this framework needs:
+
+  1. Static checkability. We can reject a bad feature in microseconds instead
+     of discovering it after a two-minute model fit.
+  2. Canonicalisation. `a/b` and `(a) / (b)` must collapse to one memory
+     record, otherwise the loop rediscovers the same feature forever.
+  3. A meaningful safety boundary. No imports, no attribute access, no
+     dunders, no I/O -- enforced by construction rather than by a blocklist.
+
+The registry below is the single source of truth. The validator checks against
+it, the compiler executes from it, and the planner samples from it. Adding an
+op means adding one entry here and nothing else.
+"""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass
+from typing import Callable
+
+import polars as pl
+
+# Argument kinds the planner and validator reason about.
+NUM = "numeric"  # a numeric-valued sub-expression
+CAT = "categorical"  # a group key (categorical-valued sub-expression)
+TIME = "time"  # the dataset's time column
+CONST = "const"  # a literal
+
+
+@dataclass(frozen=True)
+class Op:
+    """One operation in the language."""
+
+    name: str
+    arg_kinds: tuple[str, ...]
+    returns: str
+    build: Callable[..., pl.Expr]
+    doc: str
+    # Ops that look backwards in time. These are legal but force the temporal
+    # leakage checker to prove the frame is time-sorted first.
+    temporal: bool = False
+    # Cost hint: grouped ops materialise a window and are much more expensive
+    # than elementwise ones. The planner uses this to stay inside budget.
+    cost: int = 1
+
+    @property
+    def arity(self) -> int:
+        return len(self.arg_kinds)
+
+
+def _safe_div(a: pl.Expr, b: pl.Expr) -> pl.Expr:
+    """Division that yields null rather than inf on a zero denominator.
+
+    inf silently poisons downstream aggregations and LightGBM handles it
+    inconsistently across versions, so we normalise it away at the source.
+    """
+    return pl.when(b == 0).then(None).otherwise(a / b)
+
+
+def _combine(*cols: pl.Expr) -> pl.Expr:
+    """Build a composite group key.
+
+    This is the workhorse for IEEE-CIS-style UID features: the strongest known
+    hand-built features on that dataset are aggregations over a synthetic
+    client id assembled from card/addr/date columns. Nulls are mapped to a
+    sentinel so that two distinct null-bearing rows do not collapse together.
+    """
+    parts = [c.cast(pl.Utf8).fill_null("\x00") for c in cols]
+    return pl.concat_str(parts, separator="\x1f")
+
+
+# ---------------------------------------------------------------------------
+# Registry
+# ---------------------------------------------------------------------------
+
+OPS: dict[str, Op] = {}
+
+
+def _reg(op: Op) -> None:
+    OPS[op.name] = op
+
+
+# -- elementwise numeric ----------------------------------------------------
+
+_reg(Op("log1p", (NUM,), NUM, lambda x: (x.abs() + 1).log() * x.sign(),
+        "Signed log1p; compresses the heavy right tail of monetary amounts."))
+_reg(Op("sqrt_abs", (NUM,), NUM, lambda x: x.abs().sqrt() * x.sign(),
+        "Signed square root; milder compression than log1p."))
+_reg(Op("abs", (NUM,), NUM, lambda x: x.abs(), "Absolute value."))
+_reg(Op("frac", (NUM,), NUM, lambda x: x - x.floor(),
+        "Fractional part. On transaction amounts this separates round-number "
+        "purchases from cent-precision ones, which differ in fraud rate."))
+_reg(Op("is_null", (NUM,), NUM, lambda x: x.is_null().cast(pl.Int8),
+        "Null indicator. Missingness is itself predictive in IEEE-CIS."))
+_reg(Op("round_to", (NUM, CONST), NUM, lambda x, k: (x / k).round() * k,
+        "Round to a multiple of k."))
+_reg(Op("fillna", (NUM, CONST), NUM, lambda x, v: x.fill_null(v),
+        "Replace nulls with a constant."))
+
+# -- binary numeric ---------------------------------------------------------
+
+_reg(Op("add", (NUM, NUM), NUM, lambda a, b: a + b, "Sum."))
+_reg(Op("sub", (NUM, NUM), NUM, lambda a, b: a - b, "Difference."))
+_reg(Op("mul", (NUM, NUM), NUM, lambda a, b: a * b, "Product."))
+_reg(Op("div", (NUM, NUM), NUM, _safe_div, "Ratio, null-safe on zero."))
+
+# -- group keys -------------------------------------------------------------
+
+_reg(Op("combine", (CAT, CAT), CAT, _combine, cost=2,
+        doc="Composite group key from two categoricals."))
+_reg(Op("combine3", (CAT, CAT, CAT), CAT, _combine, cost=3,
+        doc="Composite group key from three categoricals."))
+
+# -- grouped aggregations ---------------------------------------------------
+# None of these touch the target, so they are target-leakage-free by
+# construction. That is deliberate: target encoding is the single most common
+# way an automated loop fools itself, so the language simply cannot express it.
+
+_reg(Op("count_by", (CAT,), NUM, lambda g: pl.len().over(g), cost=4,
+        doc="Rows sharing this key. Velocity signal."))
+_reg(Op("freq", (CAT,), NUM, lambda g: pl.len().over(g) / pl.len(), cost=4,
+        doc="Share of rows with this key."))
+_reg(Op("mean_by", (NUM, CAT), NUM, lambda x, g: x.mean().over(g), cost=4,
+        doc="Group mean of x."))
+_reg(Op("std_by", (NUM, CAT), NUM, lambda x, g: x.std().over(g), cost=4,
+        doc="Group standard deviation of x."))
+_reg(Op("max_by", (NUM, CAT), NUM, lambda x, g: x.max().over(g), cost=4,
+        doc="Group maximum of x."))
+_reg(Op("min_by", (NUM, CAT), NUM, lambda x, g: x.min().over(g), cost=4,
+        doc="Group minimum of x."))
+_reg(Op("nunique_by", (NUM, CAT), NUM, lambda x, g: x.n_unique().over(g), cost=5,
+        doc="Distinct values of x within the group."))
+_reg(Op("ratio_to_mean_by", (NUM, CAT), NUM,
+        lambda x, g: _safe_div(x, x.mean().over(g)), cost=4,
+        doc="How anomalous this row's x is versus its group. The classic "
+            "'this charge is 8x this card's normal spend' feature."))
+_reg(Op("zscore_by", (NUM, CAT), NUM,
+        lambda x, g: _safe_div(x - x.mean().over(g), x.std().over(g)), cost=5,
+        doc="Standardised deviation from group mean."))
+_reg(Op("rank_by", (NUM, CAT), NUM,
+        lambda x, g: x.rank("average").over(g), cost=5,
+        doc="Rank of x within its group."))
+
+# -- temporal ---------------------------------------------------------------
+# Strictly backward-looking. shift(1) over a frame sorted ascending by time
+# can only ever see earlier rows, which is what makes these safe.
+
+_reg(Op("time_since_prev_by", (TIME, CAT), NUM,
+        lambda t, g: t - t.shift(1).over(g), cost=5, temporal=True,
+        doc="Seconds since this key's previous event. Rapid repeat activity "
+            "on one card is a core fraud signal."))
+_reg(Op("delta_prev_by", (NUM, CAT), NUM,
+        lambda x, g: x - x.shift(1).over(g), cost=5, temporal=True,
+        doc="Change in x since this key's previous event."))
+_reg(Op("cum_count_by", (CAT,), NUM,
+        lambda g: pl.int_range(pl.len()).over(g), cost=5, temporal=True,
+        doc="How many earlier events this key already had. Unlike count_by "
+            "this is causal and safe under a rolling deployment."))
+
+# -- datetime ---------------------------------------------------------------
+# IEEE-CIS TransactionDT is seconds from an arbitrary epoch, so these are
+# arithmetic rather than calendar operations.
+
+_reg(Op("hour_of", (TIME,), NUM, lambda t: (t / 3600) % 24, cost=1,
+        doc="Hour of day. Fraud is strongly diurnal."))
+_reg(Op("dow_of", (TIME,), NUM, lambda t: (t / 86400) % 7, cost=1,
+        doc="Day of week."))
+_reg(Op("day_of", (TIME,), NUM, lambda t: (t / 86400).floor(), cost=1,
+        doc="Absolute day index."))
+_reg(Op("day_offset", (TIME, NUM), CAT,
+        lambda t, d: ((t / 86400).floor() - d).cast(pl.Utf8), cost=2,
+        doc="Registration-date proxy: current day minus a days-since column. "
+            "Constant per client, so it is the key ingredient of UID keys."))
+
+
+TEMPORAL_OPS = frozenset(n for n, o in OPS.items() if o.temporal)
+GROUP_OPS = frozenset(n for n, o in OPS.items() if o.cost >= 4)
+
+
+# ---------------------------------------------------------------------------
+# Compiler: AST -> polars expression
+# ---------------------------------------------------------------------------
+
+
+class CompileError(ValueError):
+    """Raised when an expression cannot be turned into a polars expression."""
+
+
+class Compiler:
+    """Turns a validated expression string into a polars Expr.
+
+    The compiler assumes the expression already passed static validation, but
+    re-checks node types anyway. Defence in depth is cheap here and the cost of
+    being wrong is executing attacker-shaped input.
+    """
+
+    def __init__(self, columns: set[str], time_col: str | None = None) -> None:
+        self.columns = columns
+        self.time_col = time_col
+
+    def compile(self, expr: str) -> pl.Expr:
+        try:
+            tree = ast.parse(expr, mode="eval")
+        except SyntaxError as e:
+            raise CompileError(f"syntax error: {e}") from e
+        return self._node(tree.body)
+
+    def _node(self, node: ast.AST) -> pl.Expr:
+        if isinstance(node, ast.Name):
+            if node.id not in self.columns:
+                raise CompileError(f"unknown column {node.id!r}")
+            return pl.col(node.id)
+
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, (int, float)):
+                return pl.lit(node.value)
+            if isinstance(node.value, str):
+                return pl.lit(node.value)
+            raise CompileError(f"unsupported literal {node.value!r}")
+
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -self._node(node.operand)
+
+        if isinstance(node, ast.BinOp):
+            left, right = self._node(node.left), self._node(node.right)
+            if isinstance(node.op, ast.Add):
+                return left + right
+            if isinstance(node.op, ast.Sub):
+                return left - right
+            if isinstance(node.op, ast.Mult):
+                return left * right
+            if isinstance(node.op, ast.Div):
+                return _safe_div(left, right)
+            if isinstance(node.op, ast.Mod):
+                return left % right
+            raise CompileError(f"unsupported operator {type(node.op).__name__}")
+
+        if isinstance(node, ast.Call):
+            if not isinstance(node.func, ast.Name):
+                raise CompileError("only direct calls to registry ops allowed")
+            name = node.func.id
+            op = OPS.get(name)
+            if op is None:
+                raise CompileError(f"unknown op {name!r}")
+            if node.keywords:
+                raise CompileError("keyword arguments are not supported")
+            # combine/combine3 share one builder and accept variable arity.
+            if name not in ("combine", "combine3") and len(node.args) != op.arity:
+                raise CompileError(
+                    f"{name} takes {op.arity} args, got {len(node.args)}"
+                )
+            args = [self._node(a) for a in node.args]
+            try:
+                return op.build(*args)
+            except Exception as e:  # pragma: no cover - registry bug
+                raise CompileError(f"failed to build {name}: {e}") from e
+
+        raise CompileError(f"unsupported syntax node {type(node).__name__}")
+
+
+def compile_expr(expr: str, columns: set[str], time_col: str | None = None) -> pl.Expr:
+    """Convenience wrapper around Compiler."""
+    return Compiler(columns, time_col).compile(expr)
+
+
+# ---------------------------------------------------------------------------
+# Canonicalisation
+# ---------------------------------------------------------------------------
+
+# Ops whose arguments may be reordered without changing the result. Sorting
+# their arguments is what makes add(a,b) and add(b,a) one memory record.
+_COMMUTATIVE = {"add", "mul", "combine", "combine3"}
+
+
+def canonicalize(expr: str) -> str:
+    """Return a normalised string form of an expression.
+
+    Two expressions that compute the same thing should produce the same
+    canonical string, so that the memory store can refuse to relearn a feature
+    it has already tried. This is a *conservative* normaliser: it collapses
+    formatting, operator-vs-function spellings, and commutative argument order.
+    It does not attempt algebraic identities -- proving `a*2` equals `a+a` is
+    not worth the risk of wrongly merging two distinct records.
+    """
+    tree = ast.parse(expr, mode="eval")
+    return _canon(tree.body)
+
+
+def _canon(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, float) and node.value.is_integer():
+            return str(int(node.value))
+        return repr(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        return f"neg({_canon(node.operand)})"
+    if isinstance(node, ast.BinOp):
+        sym = {
+            ast.Add: "add", ast.Sub: "sub", ast.Mult: "mul",
+            ast.Div: "div", ast.Mod: "mod",
+        }.get(type(node.op))
+        if sym is None:
+            raise ValueError(f"uncanonicalisable operator {type(node.op).__name__}")
+        args = [_canon(node.left), _canon(node.right)]
+        if sym in _COMMUTATIVE:
+            args.sort()
+        return f"{sym}({','.join(args)})"
+    if isinstance(node, ast.Call):
+        if not isinstance(node.func, ast.Name):
+            raise ValueError("uncanonicalisable call")
+        args = [_canon(a) for a in node.args]
+        if node.func.id in _COMMUTATIVE:
+            args.sort()
+        return f"{node.func.id}({','.join(args)})"
+    raise ValueError(f"uncanonicalisable node {type(node).__name__}")
+
+
+def op_summary() -> str:
+    """Human/LLM-readable listing of the language. Used in planner prompts."""
+    lines = []
+    for name, op in sorted(OPS.items()):
+        sig = ", ".join(op.arg_kinds)
+        lines.append(f"{name}({sig}) -> {op.returns}: {op.doc}")
+    return "\n".join(lines)

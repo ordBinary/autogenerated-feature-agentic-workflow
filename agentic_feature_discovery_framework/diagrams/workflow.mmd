@@ -1,0 +1,25 @@
+graph TD
+    A[Dataset] --> B["Observe<br/>data/schema.py"]
+    B -->|DatasetSpec| C["Propose<br/>agents/planner.py"]
+    C -->|FeatureCandidate| D["Screen<br/>validate/static.py"]
+    D -->|STATIC_OK| E["Execute<br/>validate/dynamic.py"]
+    E -->|column| F["Guard<br/>validate/leakage.py"]
+    F -->|VALIDATED| G["Measure<br/>evaluation/harness.py"]
+    G -->|EvalResult + Verdict| H["Reflect<br/>agents/critic.py"]
+    H -->|Critique: bias, not features| I["Remember<br/>memory/"]
+    I -->|digest + dedup index| C
+
+    D -.->|parse / syntax / target ref| R[(Rejected<br/>with reason + traceback)]
+    E -.->|runtime / timeout / constant / duplicate| R
+    F -.->|target or temporal leakage| R
+    G -.->|inside noise band| R
+    R --> I
+
+    G --> J{"Budget<br/>exhausted?"}
+    J -->|no| C
+    J -->|yes| K["Holdout<br/>scored exactly once"]
+    K --> L[Honest reported delta]
+
+    style R fill:#fde,stroke:#c66
+    style K fill:#dfd,stroke:#6a6
+    style L fill:#dfd,stroke:#6a6
