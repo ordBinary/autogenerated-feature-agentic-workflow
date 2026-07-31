@@ -21,6 +21,7 @@ counts).
 
 from __future__ import annotations
 
+import os
 import re
 import time as _time
 from pathlib import Path
@@ -32,8 +33,18 @@ from afd.data.schema import infer_spec
 
 __all__ = ["load_ieee", "DEFAULT_RAW_DIR", "DEFAULT_PROCESSED_DIR"]
 
-DEFAULT_RAW_DIR = Path("D:/agentic-feature-discovery/data/raw")
-DEFAULT_PROCESSED_DIR = Path("D:/agentic-feature-discovery/data/processed")
+# Resolved from this file's location, not hardcoded: the repository has to
+# clone and run on a machine that is not the one it was written on.
+# afd/data/ieee.py -> afd/data -> afd -> <framework> -> <repo root>
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+# AFD_DATA_DIR overrides both, for a machine that keeps the 710 MB dataset
+# somewhere other than inside the checkout.
+_ENV_DIR = os.environ.get("AFD_DATA_DIR")
+_DATA_ROOT = Path(_ENV_DIR) if _ENV_DIR else _REPO_ROOT / "data"
+
+DEFAULT_RAW_DIR = _DATA_ROOT / "raw"
+DEFAULT_PROCESSED_DIR = _DATA_ROOT / "processed"
 
 TRANSACTION_FILE = "train_transaction.parquet"
 IDENTITY_FILE = "train_identity.parquet"

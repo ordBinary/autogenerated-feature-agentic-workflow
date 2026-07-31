@@ -1,0 +1,16 @@
+# Versions this project was developed and tested against (Python 3.14.5).
+# Lower bounds rather than pins: nothing here uses a bleeding-edge API, and
+# pinning exactly would break on a machine with a different Python.
+polars>=1.30
+numpy>=2.0
+pandas>=2.2
+lightgbm>=4.5
+scikit-learn>=1.5
+pyarrow>=17.0
+
+# Tests
+pytest>=8.0
+
+# Only needed for the LLM planner (`--planner llm`). The control arm, and
+# every number reported so far, runs without it.
+# anthropic>=0.40

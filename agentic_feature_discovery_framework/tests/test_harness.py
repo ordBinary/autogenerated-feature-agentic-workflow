@@ -22,13 +22,16 @@ import pytest
 
 from afd.contracts import ColumnSpec, DatasetSpec, Verdict
 from afd.evaluation.harness import EvalHarness, HarnessConfig
+from afd.data.ieee import DEFAULT_RAW_DIR
 from afd.evaluation.protocol import HoldoutExhausted, TemporalProtocol
 
 DAY = 86_400
+# Default resolved from the package rather than hardcoded, so the suite runs
+# on a fresh clone. AFD_IEEE_TRANSACTION still overrides it.
 IEEE_TRANSACTION = Path(
     os.environ.get(
         "AFD_IEEE_TRANSACTION",
-        r"D:/agentic-feature-discovery/data/raw/train_transaction.parquet",
+        str(DEFAULT_RAW_DIR / "train_transaction.parquet"),
     )
 )
 
