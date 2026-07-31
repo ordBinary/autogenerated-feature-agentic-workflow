@@ -48,6 +48,13 @@ def fetch(force: bool = False) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     for fname in FILES:
         dest = RAW / fname
+        parquet = RAW / f"{Path(fname).stem}.parquet"
+        # The CSV is only ever an intermediate. Once the parquet exists the
+        # CSV can be deleted -- and should be, since it is ten times larger --
+        # so do not pull 710 MB back down to rebuild something we already have.
+        if parquet.exists() and not force:
+            print(f"have {parquet.name}, no need for {fname}")
+            continue
         if dest.exists() and not force:
             print(f"have {fname} ({dest.stat().st_size/1e6:.0f} MB), skipping")
             continue

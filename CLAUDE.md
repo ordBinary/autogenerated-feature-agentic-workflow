@@ -19,14 +19,25 @@ always the answer to "what should I do next".
 
 ```bash
 pip install -r requirements.txt
-python scripts/fetch_data.py          # ~710 MB, about 1 minute
+python scripts/fetch_data.py          # no-op if data/raw/*.parquet is present
 cd agentic_feature_discovery_framework
 python -m pytest tests/ -q -p no:faulthandler    # expect 54 passed
 ```
 
+**If this folder arrived as a zip, the data is already in it.** Check
+`data/raw/` for `train_transaction.parquet` (73 MB, 590,540 × 394) and
+`train_identity.parquet` (2.5 MB, 144,233 × 41). Those two files are all the
+code reads. Do not re-download.
+
+The original CSVs were deleted on purpose: they are ten times larger and are
+only an intermediate step to the parquet. `fetch_data.py` knows this and skips
+the download when the parquet exists.
+
 The IEEE-CIS data is not in git. It is a Kaggle competition dataset and is not
-ours to redistribute; `scripts/fetch_data.py` pulls it from a public mirror.
-Everything under `data/` and `runs/` is gitignored and regenerable.
+ours to redistribute, so a `git clone` gives code without data and
+`fetch_data.py` pulls it from a public mirror. Everything under `data/` and
+`runs/` is gitignored; the processed cache under `data/processed/` rebuilds
+itself on first load.
 
 ## Running it
 
