@@ -209,8 +209,13 @@ added (30 ops). Same rows, same budget, same protocol.
 | current, 36 ops | +0.02695 | 0.01819 | +0.00832 | +0.04601 | 5.5× |
 | pre-causal-ops, 30 ops | +0.01685 | 0.02538 | +0.00254 | +0.06203 | 24.4× |
 
-Difference between arms: **+0.01010, se 0.01396, t = 0.72.** No detectable
-effect. The op set is not the story.
+Difference between arms: **+0.01010, se 0.01396, t = 0.72.** This design
+resolves about 0.0405, and the observed difference is a quarter of that, so the
+op-set effect is **unmeasured, not absent**. Saying the arms "do not differ"
+would be the same error this section is about. What *is* established is
+narrower and still useful: the seed-0 gap that started this investigation
+(+0.01081 against +0.06203) was not evidence of an op-set effect, because the
+within-arm spread covers it several times over.
 
 **What decides a run is whether it finds the right group key.** Across all ten
 runs, the number of candidates mentioning `card_id` — the only key the oracle's
@@ -229,6 +234,16 @@ detect the effect it is looking for even if the LLM arm were perfect and the
 control arm found nothing. Running it as specified would produce a null result
 that means nothing, and a null result that means nothing is worse than no
 result, because it reads like evidence.
+
+Pairing does not rescue it. `make_synthetic(n_rows, seed)` gives both arms the
+same data, folds and baseline at the same seed, so "5 seeds each" is a paired
+design and should be costed as one. The two arms above estimate that pairing
+directly: across seeds they correlate at **−0.48**, so the paired sd of the
+difference (0.0376) is *larger* than the unpaired (0.0312), and the paired
+design resolves **0.0488** rather than 0.0405. Pairing is worse than useless
+here. With n = 5 that correlation is itself barely determined, so treat it as a
+bound on how much pairing could help — which is: not enough to matter — and not
+as a mechanism.
 
 Item 10 is blocked until either the variance comes down or the seed count goes
 up. Reducing the variance is the better path and item 8 is the lever: a
@@ -399,9 +414,9 @@ independent review agent.
 
 10. **Run the LLM arm** against the control arm at equal evaluation budget.
     **Blocked, and the block is measured**: at 5 seeds each the design resolves
-    a difference of 0.0405 while a whole run is worth 0.0270 (Part 3). Do item
-    8 first, then re-measure the variance, then choose a seed count from it.
-    Running this before then produces an uninterpretable null.
+    0.0405 unpaired and 0.0488 paired, while a whole run is worth 0.0270
+    (Part 3). Do item 8 first, then re-measure the variance, then choose a seed
+    count from it. Running this before then produces an uninterpretable null.
 11. **Integrate external baselines** — OpenFE, AutoFeat, featuretools/DFS,
     CAAFE, LLM-FE. Without them this is internally valid but not comparable to
     published work.
