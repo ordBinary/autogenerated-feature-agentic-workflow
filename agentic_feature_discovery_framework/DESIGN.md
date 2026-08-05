@@ -165,10 +165,39 @@ operations computable at prediction time, isolates how much of the gain ships.
 | Contaminated features | 4 of 8 | **0 of 6** |
 | Wall clock | 546 s | 876 s |
 
-**+0.00568 AUC is the deployable number.** It is 72% of the conventional
-figure, and every feature behind it passes the causality audit. The missing
-28% is not a modelling gain; it is the estimator being better than any
-production system could have been, because it saw the future.
+**+0.00568 AUC was the deployable number, quoted from one run.** Five seeds of
+the same configuration (2026-08-06) put it in context:
+
+| Metric | Mean | sd | min | max | Positive |
+|---|---:|---:|---:|---:|:---:|
+| holdout AUC delta | **+0.00451** | 0.00464 | +0.00058 | +0.01251 | **5 / 5** |
+| precision@0.5pct | +0.01111 | 0.02088 | −0.01667 | +0.03056 | 3 / 5 |
+| precision@1pct | +0.01361 | 0.02285 | −0.00694 | +0.04583 | 3 / 5 |
+| precision@2pct | +0.00292 | 0.00523 | −0.00278 | +0.00764 | 3 / 5 |
+
+Contaminated features: **0 of 30 accepted, in all five runs.**
+
+Three separable claims, with different amounts of support.
+
+**The deployable gain is real in direction.** Every one of five independent
+runs improved the holdout, which is a sign test at p = 0.031 without assuming
+anything about the distribution. The loop does find features that help a model
+that cannot see the future.
+
+**Its magnitude is not determined.** The sd equals the mean and the spread is
+21×. `+0.00451 ± 0.00208` is the honest form. The previously quoted +0.00568
+sits near the 80th percentile of this sample — inside the range, on the lucky
+side of it, and never marked as a single draw.
+
+**Zero contamination reproduces.** Five runs, thirty accepted features, no
+feature failing the causality audit. `--ops causal` does what it claims, and
+this is the strongest claim in the file because it is the one that replicated.
+
+**Precision at capacity is unresolved on real data too.** It changes sign
+across seeds at every capacity. That is the oracle result of Part 3 appearing
+again on IEEE-CIS, and it is why the gate stays on AUC. The original question —
+does AUC credit ranking no one acts on? — remains unanswered, and now it is
+unanswered with real data as well as synthetic.
 
 The causal features the loop found:
 
