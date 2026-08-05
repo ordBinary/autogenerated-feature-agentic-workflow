@@ -79,6 +79,28 @@ def build_parser() -> argparse.ArgumentParser:
             "published IEEE-CIS work, which aggregates over the whole frame."
         ),
     )
+    p.add_argument(
+        "--metric",
+        choices=["auc", "precision"],
+        default="auc",
+        help=(
+            "Which metric drives the accept gate. 'precision' uses precision "
+            "at --review-capacity, which is what a fraud team operates on: at "
+            "a 3.5%% positive rate no one reviews every alert, so AUC gives "
+            "credit for ranking that is never acted on. Both metrics are "
+            "measured on every fit whichever is selected."
+        ),
+    )
+    p.add_argument(
+        "--review-capacity",
+        type=float,
+        default=0.01,
+        help=(
+            "Share of transactions the review queue can hold, for --metric "
+            "precision. 0.01 of a 120k slice is 1200 alerts against about "
+            "4200 frauds, so recall is capped near 0.29."
+        ),
+    )
     p.add_argument("--quiet", action="store_true")
     return p
 
@@ -123,7 +145,12 @@ def main(argv: list[str] | None = None) -> int:
         y=y,
         spec=spec,
         protocol=protocol,
-        config=HarnessConfig(n_seeds=args.n_seeds, seed_base=args.seed),
+        config=HarnessConfig(
+            n_seeds=args.n_seeds,
+            seed_base=args.seed,
+            metric=args.metric,
+            review_capacity=args.review_capacity,
+        ),
         base_columns=base_columns,
     )
 

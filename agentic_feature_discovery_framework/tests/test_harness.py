@@ -21,7 +21,11 @@ import polars as pl
 import pytest
 
 from afd.contracts import ColumnSpec, DatasetSpec, Verdict
-from afd.evaluation.harness import EvalHarness, HarnessConfig
+from afd.evaluation.harness import (
+    EvalHarness,
+    HarnessConfig,
+    precision_at_capacity,
+)
 from afd.data.ieee import DEFAULT_RAW_DIR
 from afd.evaluation.protocol import HoldoutExhausted, TemporalProtocol
 
@@ -555,3 +559,128 @@ def test_ieee_cis_smoke():
     assert 0.0 < band < 0.02
     assert res.delta_mean > band
     assert v is Verdict.STRONG
+
+
+# ---------------------------------------------------------------------------
+# Precision at a fixed review capacity
+#
+# AUC integrates over every threshold, including the ones no fraud team will
+# ever operate at. These tests cover the metric itself; whether it is a safe
+# *accept gate* is an empirical question the synthetic oracle answers, not a
+# property a unit test can assert.
+# ---------------------------------------------------------------------------
+
+
+def test_precision_at_capacity_perfect_and_worst_ranking():
+    y = np.array([1, 1, 0, 0, 0, 0, 0, 0, 0, 0], dtype=np.int8)
+    perfect = np.array([9.0, 8.0, 1, 1, 1, 1, 1, 1, 1, 0.5])
+    assert precision_at_capacity(y, perfect, 0.2) == 1.0
+    # Reversed scores put both positives last: nothing in the top 20%.
+    assert precision_at_capacity(y, -perfect, 0.2) == 0.0
+
+
+def test_precision_at_capacity_rounds_k_up_and_never_to_zero():
+    y = np.ones(10, dtype=np.int8)
+    pred = np.arange(10, dtype=np.float64)
+    # 0.25 * 10 = 2.5 -> 3 rows, not 2.
+    assert precision_at_capacity(y, pred, 0.25) == 1.0
+    # A capacity too small to hold one row still reviews one.
+    assert precision_at_capacity(y, pred, 1e-9) == 1.0
+
+
+def test_precision_at_capacity_breaks_ties_pessimistically():
+    """All-equal scores must not be rewarded.
+
+    A random tie-break would let a model that separates nothing score well
+    half the time, and the harness has no way to see that variance. With a
+    stable sort the top-k is the first k rows in data order, so the result is
+    the base rate of that block and is the same on every call.
+    """
+    y = np.array([0, 0, 0, 0, 1, 1, 1, 1], dtype=np.int8)
+    flat = np.zeros(8)
+    assert precision_at_capacity(y, flat, 0.5) == 0.0
+    assert precision_at_capacity(y, flat, 0.5) == 0.0  # deterministic
+    assert precision_at_capacity(y[::-1], flat, 0.5) == 1.0
+
+
+def test_every_fit_carries_all_metrics(tmp_path):
+    h = build_harness(tmp_path, n_seeds=1, n_folds=2)
+    res = h.score_feature("n1 + n2")
+    wanted = {"auc", "precision@0.5pct", "precision@1pct", "precision@2pct"}
+    for fs in res.fold_scores:
+        assert wanted <= set(fs.baseline_metrics)
+        assert wanted <= set(fs.with_feature_metrics)
+    # The gate metric is one of them, not a separate measurement.
+    assert res.metric == "auc"
+    assert res.fold_scores[0].baseline == res.fold_scores[0].baseline_metrics["auc"]
+
+
+def test_secondary_metric_summary_matches_the_gate_arithmetic(tmp_path):
+    h = build_harness(tmp_path, n_seeds=1, n_folds=2)
+    res = h.score_feature("n1 + n2")
+    same = res.summary_for("auc")
+    assert same["delta_mean"] == pytest.approx(res.delta_mean)
+    assert same["delta_std"] == pytest.approx(res.delta_std)
+    assert same["snr"] == pytest.approx(res.snr)
+    assert res.summary_for("precision@1pct") is not None
+    assert res.summary_for("never_measured") is None
+
+
+def test_precision_gate_scores_the_precision_delta(tmp_path):
+    h = build_harness(tmp_path, n_seeds=1, n_folds=2)
+    h.config.metric = "precision"
+    h.config.review_capacity = 0.01
+    h.config.__post_init__()
+    assert h.config.primary_metric == "precision@1pct"
+    res = h.score_feature("n1 + n2")
+    assert res.metric == "precision@1pct"
+    expected = res.summary_for("precision@1pct")
+    assert res.delta_mean == pytest.approx(expected["delta_mean"])
+
+
+def test_switching_the_gate_metric_does_not_refit_the_baseline(tmp_path):
+    """The metric changes how a fit is read, not how it is made.
+
+    If it invalidated the cache, the AUC and precision readings of a run would
+    come from different fits and would stop being comparable -- which is the
+    whole reason both are measured at once.
+    """
+    a = build_harness(tmp_path, n_seeds=1, n_folds=2)
+    a.baseline_all()
+    assert a.n_fits > 0
+
+    b = build_harness(tmp_path, n_seeds=1, n_folds=2)
+    b.config.metric = "precision"
+    b.config.__post_init__()
+    assert b.fingerprint() == a.fingerprint()
+    b.baseline_all()
+    assert b.n_fits == 0, "cached baseline was refit after a metric change"
+
+
+def test_holdout_reports_every_metric_from_one_use(tmp_path):
+    h = build_harness(tmp_path, n_seeds=1, n_folds=2)
+    out = h.score_holdout(["n1 + n2"])
+    assert out["metric"] == "auc"
+    assert set(out["metrics"]) == {
+        "auc",
+        "precision@0.5pct",
+        "precision@1pct",
+        "precision@2pct",
+    }
+    assert out["baseline_auc"] == pytest.approx(out["metrics"]["auc"]["baseline"])
+    assert out["holdout_delta"] == pytest.approx(out["metrics"]["auc"]["delta"])
+
+
+def test_review_capacity_is_always_measured_even_if_unusual(tmp_path):
+    cfg = HarnessConfig(review_capacity=0.037, metric="precision")
+    assert "precision@3.7pct" in cfg.metric_names()
+    assert cfg.primary_metric == "precision@3.7pct"
+
+
+def test_rejects_a_capacity_outside_the_unit_interval():
+    with pytest.raises(ValueError):
+        HarnessConfig(review_capacity=0.0)
+    with pytest.raises(ValueError):
+        HarnessConfig(review_capacity=1.0)
+    with pytest.raises(ValueError):
+        HarnessConfig(metric="f1")
