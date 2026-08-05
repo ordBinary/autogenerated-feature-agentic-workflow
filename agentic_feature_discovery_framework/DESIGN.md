@@ -195,6 +195,50 @@ under-credits again: the loop accepted `mean_by(TransactionAmt, card_id)`
 item 6. The +0.0449 holdout gain is the better evidence that real signal was
 found.
 
+## Can precision at review capacity drive the accept gate? No.
+
+Negative result. The change was pre-registered in
+`experiments/gate_metric_check.py` before the numbers were seen: replace AUC
+with precision@1pct as the gate; **fails if the precision noise band does not
+separate the planted features from the null columns**.
+
+Synthetic oracle, 120k rows, 3 folds × 3 seeds, one set of 117 fits read on
+every metric. Planted features accepted, out of four:
+
+| Gate metric | Noise band | Planted accepted | snr of the strongest planted |
+|---|---:|---:|---:|
+| auc | 0.00097 | **4 / 4** | 15.65 |
+| precision@0.5pct | 0.02144 | 0 / 4 | 1.55 |
+| precision@1pct | 0.01264 | 3 / 4 | 3.12 |
+| precision@2pct | 0.00689 | 2 / 4 | 3.48 |
+
+Two things are going on, and only one of them is a defect.
+
+**The noise floor rises far faster than the signal.** Precision at a fixed k is
+step-valued: at 120k rows and k=1%, one row moving across the cut changes it by
+1/1200. Null columns move precision@1pct by up to 0.021 — more than any planted
+feature moves it. The same fits give `ratio_to_mean_by(TransactionAmt,
+card_id)` an snr of 15.65 on AUC and 3.12 on precision@1pct. At equal
+evaluation budget the precision gate has far less power to tell signal from
+reseeding, and model fits are the scarce resource. That is the defect.
+
+**Rejecting `count_by(combine(card_id, addr_id))` is not a defect.** It gains
++0.00278 AUC (snr 4.64) and +0.00046 precision@1pct (snr 0.09). It improves the
+ranking somewhere other than the top of the queue. That is exactly the effect
+the metric change was meant to expose, and the oracle shows the exposure works.
+The problem is that the same measurement cannot also be trusted, because the
+band is wider than the effects it is judging.
+
+**Decision: the gate stays on AUC.** Precision at 0.5/1/2% is measured on every
+fit and reported next to it, so a run can be read either way without being run
+again. `--metric precision` exists and works; it is not the default, and no
+result should be quoted from it until item 12 below is done.
+
+One artefact worth naming so it is not mistaken for a finding: one null column
+sits above the band in *every* metric, AUC included. With 8 null points the
+0.95 quantile interpolates just below the maximum by construction. It does not
+discriminate between metrics and is the subject of item 7.
+
 ### Earlier result, now superseded
 
 An earlier IEEE run accepted one feature at a reported snr of 3.89. Under the
@@ -259,7 +303,19 @@ independent review agent.
 ## Medium
 
 7. **[review] The noise band is a quantile of 8 points with no uncertainty of
-   its own.** The accept/reject bar is itself noisy.
+   its own.** The accept/reject bar is itself noisy. The precision result above
+   makes this concrete: with 8 points the 0.95 quantile always lands just below
+   the largest null, so exactly one null column is above the band by
+   construction, whatever the metric.
+12. **Make precision at capacity usable as a gate.** It is measured but cannot
+    decide, because its noise band is wider than the effects it judges (see
+    Part 3). Three candidate fixes, none tried: average precision over a range
+    of capacities so single rows crossing the cut matter less; raise n_seeds
+    for the precision reading only, since scoring is free once the fit exists;
+    or score the queue with an expected-cost function rather than a hard cut.
+    Do not tune the capacity until one of these passes the oracle — picking the
+    k that makes the gate look good is the outer-loop version of the selection
+    effect this framework exists to prevent.
 8. **Control-arm coverage.** The sampler wastes budget on near-unique group
    keys. A cardinality-aware prior over group keys is domain-free and
    available to both arms, so it is a fair improvement.
