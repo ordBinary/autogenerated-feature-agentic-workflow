@@ -205,12 +205,15 @@ separate the planted features from the null columns**.
 Synthetic oracle, 120k rows, 3 folds × 3 seeds, one set of 117 fits read on
 every metric. Planted features accepted, out of four:
 
-| Gate metric | Noise band | Planted accepted | snr of the strongest planted |
+| Gate metric | Noise band | Planted accepted | snr of `ratio_to_mean_by` |
 |---|---:|---:|---:|
 | auc | 0.00097 | **4 / 4** | 15.65 |
 | precision@0.5pct | 0.02144 | 0 / 4 | 1.55 |
 | precision@1pct | 0.01264 | 3 / 4 | 3.12 |
 | precision@2pct | 0.00689 | 2 / 4 | 3.48 |
+
+The last column follows one feature across metrics rather than the strongest in
+each, so the comparison is paired.
 
 Two things are going on, and only one of them is a defect.
 
@@ -222,12 +225,20 @@ card_id)` an snr of 15.65 on AUC and 3.12 on precision@1pct. At equal
 evaluation budget the precision gate has far less power to tell signal from
 reseeding, and model fits are the scarce resource. That is the defect.
 
-**Rejecting `count_by(combine(card_id, addr_id))` is not a defect.** It gains
-+0.00278 AUC (snr 4.64) and +0.00046 precision@1pct (snr 0.09). It improves the
-ranking somewhere other than the top of the queue. That is exactly the effect
-the metric change was meant to expose, and the oracle shows the exposure works.
-The problem is that the same measurement cannot also be trusted, because the
-band is wider than the effects it is judging.
+**`count_by(combine(card_id, addr_id))` is unresolvable, not disproved.** It
+gains +0.00278 AUC at snr 4.64, and on precision it is +0.00046 at snr 0.09
+(1pct), +0.00185 at snr 0.58 (2pct), −0.01204 at snr 1.34 (0.5pct). Against a
+band of 0.0126 the 1pct effect is 27× smaller than the bar. It is tempting to
+read this as "helps the ranking, not the queue" — the effect the metric change
+was meant to expose — but nothing here supports that reading. The measurement
+cannot resolve the feature at any capacity, and a measurement that cannot
+resolve an effect is not evidence about where the effect lives. The band being
+wider than the effects it judges disqualifies this inference exactly as it
+disqualifies the gate.
+
+So the question the metric change was built to answer — *does AUC give credit
+for ranking no one acts on?* — is still open. The apparatus to ask it now
+exists; the apparatus is not yet precise enough to answer it.
 
 **Decision: the gate stays on AUC.** Precision at 0.5/1/2% is measured on every
 fit and reported next to it, so a run can be read either way without being run
