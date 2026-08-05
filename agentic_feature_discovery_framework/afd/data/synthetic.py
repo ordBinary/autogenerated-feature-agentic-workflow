@@ -224,6 +224,7 @@ def make_synthetic(
             "addr_id": addr_id,
             **counts,
             **noise_cols,
+            **distractor_cols,
         }
     )
     # Sort ascending by time -- required for the temporal DSL ops used below
@@ -314,7 +315,11 @@ def make_synthetic(
         ),
     ]
 
-    force_categorical = {"card_id", "addr_id", "ProductCD"}
+    # dkeys are forced rather than left to the heuristic: at 3000 levels in
+    # 120k rows they pass the integer ratio rule (0.025 < 0.03) only by
+    # accident of `n_rows`, and at a different --rows they would silently
+    # become numeric and the falsification apparatus would vanish again.
+    force_categorical = {"card_id", "addr_id", "ProductCD"} | set(distractor_cols)
     force_numeric = {f"C{i}" for i in range(1, 6)} | set(noise_cols.keys()) | {"TransactionAmt"}
 
     spec = infer_spec(

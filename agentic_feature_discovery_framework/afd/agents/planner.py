@@ -45,6 +45,19 @@ _DEFAULT_CONSTS = [0, 1, 10]
 _KEY_TRIES = 6
 
 
+# Rows per group at which a group statistic is half trusted. Ten is a plain
+# statement about aggregates, chosen without reference to any run's outcome.
+#
+# What it does and does not decide, measured in tests/test_key_prior.py: across
+# k = 5..30 the coarse flags always lose to entity keys and near-unique keys
+# always lose to everything -- the two defects this prior exists to fix. But
+# which *entity* key wins is k-sensitive: at k=5 an 8290-level key outranks a
+# 266-level one, at k>=10 it does not, because 8290 levels in 120k rows is 14
+# rows each and an expanding statistic over ~7 earlier rows is thin. So k is a
+# declared choice, not a free parameter that happens to be 10.
+_RELIABILITY_ROWS = 10.0
+
+
 def key_prior_weight(n_unique: int, n_rows: int) -> float:
     """Prior weight for a group key with `n_unique` levels over `n_rows` rows.
 
@@ -57,12 +70,23 @@ def key_prior_weight(n_unique: int, n_rows: int) -> float:
     3-level M/id flag columns, so `card1` (8290 levels) was proposed 0.55 times
     per 30 candidates. The waste there is keys that are too *coarse*.
 
-    `(1 - c/n)` -- the fraction of rows that have at least one other row
-    sharing their key, and exactly the non-null fraction of every causal
-    expanding statistic (invariant 8: the first row of each key is null). On
-    the synthetic oracle 15% of proposed keys had c/n > 0.10 and 5% > 0.60,
-    almost all of them `day_offset(TransactionDT, <continuous>)`. The waste
-    there is keys that are near-*unique*.
+    `m / (m + k)`, m = n/c rows per group -- how much of a group statistic is
+    real rather than sampling noise. This is the standard shrinkage weight, and
+    at m = 1 it is near zero because `mean_by(x, key)` over a singleton group
+    returns x itself. On the synthetic oracle 15% of proposed keys were
+    near-unique, almost all `day_offset(TransactionDT, <continuous>)`.
+
+    THE FIRST VERSION OF THIS FUNCTION WAS WRONG AND THE ERROR IS INSTRUCTIVE.
+    It used `(1 - c/n)` for the second term. That is the right *quantity* --
+    it is exactly the non-null fraction of a causal expanding statistic
+    (invariant 8) -- but it decays far too slowly to offset log2(c) growing.
+    The product peaked at c/n = 0.098, i.e. the function rated a key that
+    groups ten rows *above* `card_id`, and rated a key at c/n = 0.5 above
+    `addr_id`. It promoted precisely the waste it was written to suppress, and
+    the free diagnostic in experiments/key_prior_check.py duly showed the
+    near-unique share going up rather than down. Falsified analytically before
+    it was ever run. `m/(m+k)` decays like 1/c instead of linearly, which is
+    fast enough.
 
     Zero at both ends: a constant key (c <= 1) groups nothing, a unique key
     (c >= n) groups every row alone.
@@ -72,7 +96,9 @@ def key_prior_weight(n_unique: int, n_rows: int) -> float:
     """
     if n_unique <= 1 or n_unique >= n_rows or n_rows <= 1:
         return 0.0
-    return math.log2(n_unique) * (1.0 - n_unique / n_rows)
+    rows_per_group = n_rows / n_unique
+    reliability = rows_per_group / (rows_per_group + _RELIABILITY_ROWS)
+    return math.log2(n_unique) * reliability
 
 
 def frame_key_cardinality(frame, spec: DatasetSpec) -> Callable[[str], int]:
@@ -385,6 +411,13 @@ class TemplatePlanner:
         """
         if "(" not in expr:
             return True  # a bare column is not a new feature
+        # combine(x, x) is x with extra steps: same levels, same grouping. The
+        # cardinality prior rates it exactly as highly as x, so without this it
+        # became 126 of 4622 sampled keys. Canonical dedup does not catch it --
+        # the canonical string differs from the bare column's.
+        for m in re.finditer(r"combine3?\(([^(),]+),\s*([^(),]+)\)", canon):
+            if m.group(1).strip() == m.group(2).strip():
+                return True
         for fn in ("div", "sub"):
             for m in re.finditer(rf"{fn}\(([^(),]+),\s*([^(),]+)\)", canon):
                 if m.group(1).strip() == m.group(2).strip():

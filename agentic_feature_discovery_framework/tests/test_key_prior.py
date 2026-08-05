@@ -1,0 +1,95 @@
+"""Gates on the cardinality prior over group keys (DESIGN.md item 8).
+
+The first version of `key_prior_weight` peaked at c/n = 0.098 -- it promoted
+the near-unique keys it was written to suppress. That was catchable by
+tabulating the weight across c/n in thirty seconds, and it was not caught until
+the shape showed up in a sampling diagnostic. These tests are that tabulation,
+made a gate so the same class of error cannot reach a run again.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from afd.agents.planner import TemplatePlanner, key_prior_weight
+
+N = 120_000
+
+
+def test_weight_decays_monotonically_past_the_useful_region():
+    """No local maximum out in the near-unique region.
+
+    This is the test the first version failed. Past c/n = 0.05 the weight must
+    only fall: a key grouping twenty rows or fewer cannot support an aggregate
+    however many levels it has.
+    """
+    ratios = [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.99]
+    weights = [key_prior_weight(int(r * N), N) for r in ratios]
+    assert weights == sorted(weights, reverse=True), dict(zip(ratios, weights))
+
+
+def test_near_unique_keys_rank_below_a_modest_entity_key():
+    """A key at c/n >= 0.3 must rank below a 66-level one.
+
+    v1 rated c/n = 0.5 (weight 7.94) above addr_id's 66 levels (6.04). The
+    66-level key groups 1800 rows; the near-unique one groups two.
+    """
+    addr_like = key_prior_weight(66, N)
+    for ratio in (0.3, 0.5, 0.7, 0.9):
+        assert key_prior_weight(int(ratio * N), N) < addr_like
+
+
+def test_coarse_keys_rank_below_entity_keys():
+    """The IEEE half of the prior: 3-level flags must lose to entity keys.
+
+    Note what is deliberately NOT asserted here. An earlier version of this
+    test also required card1 (8290 levels) to outrank addr1 (266). That is the
+    IEEE-CIS answer key smuggled into a gate -- CLAUDE.md's line between
+    "aggregations over an entity key matter in fraud" and "use card1". The
+    prior is allowed to rank the two entity keys either way; what it may not do
+    is rate a 3-level flag above either.
+    """
+    assert key_prior_weight(3, N) < key_prior_weight(266, N)
+    assert key_prior_weight(3, N) < key_prior_weight(8290, N)
+
+
+def test_zero_at_both_degenerate_ends():
+    assert key_prior_weight(1, N) == 0.0
+    assert key_prior_weight(0, N) == 0.0
+    assert key_prior_weight(N, N) == 0.0
+    assert key_prior_weight(N + 1, N) == 0.0
+
+
+@pytest.mark.parametrize("k", [5.0, 10.0, 20.0, 30.0])
+def test_key_ranking_is_insensitive_to_the_smoothing_constant(monkeypatch, k):
+    """`_RELIABILITY_ROWS = 10` must not be the thing doing the work.
+
+    It is k-INSENSITIVE that coarse flags lose to entity keys and that
+    near-unique keys lose to everything. Those are the two defects the prior
+    exists to fix, and they hold across k.
+
+    It is k-SENSITIVE which entity key wins: at k=5, card1 (8290 levels, 14
+    rows each at 120k) outranks addr1 (266 levels); at k>=10 it does not,
+    because 14 rows per group is genuinely thin for an expanding statistic.
+    An earlier docstring claimed the whole ranking was k-insensitive from 5 to
+    30. That was false, and this test is where it was caught.
+    """
+    monkeypatch.setattr("afd.agents.planner._RELIABILITY_ROWS", k)
+    for coarse, entity in ((5, 3000), (3, 266), (3, 8290)):
+        assert key_prior_weight(coarse, N) < key_prior_weight(entity, N), (k, coarse)
+    assert key_prior_weight(int(0.5 * N), N) < key_prior_weight(66, N)
+
+
+def test_combine_of_a_column_with_itself_is_degenerate():
+    """combine(x, x) is x with extra steps, and the prior rates it as highly."""
+    assert TemplatePlanner._degenerate(
+        "combine(card_id, card_id)", "combine(card_id, card_id)"
+    )
+    assert not TemplatePlanner._degenerate(
+        "combine(card_id, addr_id)", "combine(addr_id, card_id)"
+    )
+
+
+def test_prior_off_is_the_default():
+    """Every number measured before the prior existed is the control arm."""
+    assert TemplatePlanner(seed=0).key_cardinality is None
