@@ -298,6 +298,54 @@ Both were mechanisms inferred from one seed. Replication showed the arms do not
 differ at all. The rule this earns: **do not write the explanation before
 running the measurement that discriminates it.**
 
+## What the sampler actually does with group keys
+
+Measured 2026-08-06, before the cardinality prior was written. 200 planner
+seeds × 30 candidates per seed on each dataset, `--ops causal`, every group-key
+sub-expression materialised and counted exactly on the 120k frame. No model
+fits, so this cost seconds.
+
+**Item 8's premise — "the sampler wastes budget on near-unique group keys" —
+is false as stated.** No bare categorical column is near-unique on either
+dataset. The highest is `card1` at c/n = 0.069; the oracle's `card_id` is
+0.025. A prior that only penalised near-unique keys would have been inert on
+the leaves, which is most of the sample.
+
+The two datasets fail in opposite directions:
+
+| | oracle | IEEE-CIS |
+|---|---:|---:|
+| share of proposed keys with c/n > 0.10 | 0.150 | 0.014 |
+| same, bare columns only | 0.000 | 0.000 |
+| same, keys the sampler built | 0.480 | 0.044 |
+| mentions of the signal-bearing key, per 30 candidates | 8.36 | 0.55 |
+
+**On the oracle the waste is near-unique keys, and all of it comes from built
+keys** — `day_offset(TransactionDT, <continuous>)`, which subtracts a
+continuous column from a day index and lands one row per level. The premise
+holds here, but only for expressions the sampler assembles, never for the
+columns it starts from.
+
+**On IEEE the waste is the opposite: keys that are too coarse.** Only 1.4% of
+proposed keys are near-unique. The sampler picks uniformly over 46
+categoricals, most of them 3-level `M*`/`id_*` flags, so `card1` — 8290 levels,
+the key every published solution builds on — appears 0.55 times per 30
+candidates. Most of the budget goes to keys that cannot carry more than a
+couple of bits, whatever aggregate is computed over them.
+
+So the prior has to be two-sided, and each side is here because of a defect
+measured on a different dataset: `log2(c)` for the coarse-key waste on IEEE,
+`(1 - c/n)` for the near-unique waste on the oracle. That is the argument that
+it was not reverse-engineered from `card1`.
+
+It is still only a hypothesis that cardinality proxies usefulness, and the
+plain oracle cannot test it: `card_id` is both the signal-bearing key and the
+highest-cardinality key, so a prior that merely chases cardinality wins there
+for the wrong reason. `make_synthetic(n_distractor_keys=...)` adds decoy keys
+with `card_id`'s shape and no relation to the target, which is what makes the
+claim falsifiable. The losing condition is pre-registered at the top of
+`experiments/key_prior_check.py`.
+
 ## Can precision at review capacity drive the accept gate? No.
 
 Negative result. The change was pre-registered in
@@ -430,12 +478,17 @@ independent review agent.
     Do not tune the capacity until one of these passes the oracle — picking the
     k that makes the gate look good is the outer-loop version of the selection
     effect this framework exists to prevent.
-8. **Control-arm coverage — now the highest-value item in this file.** The
-   sampler wastes budget on near-unique group keys. A cardinality-aware prior
-   over group keys is domain-free and available to both arms, so it is a fair
-   improvement. Promoted from Medium on evidence: key selection correlates
-   with the holdout delta at r = 0.91 across ten runs, and it is the variance
-   term blocking item 10.
+8. **Control-arm coverage — now the highest-value item in this file.** A
+   cardinality-aware prior over group keys is domain-free and available to
+   both arms, so it is a fair improvement. Promoted from Medium on evidence:
+   key selection correlates with the holdout delta at r = 0.91 across ten
+   runs, and it is the variance term blocking item 10.
+
+   **The premise this item was written on was wrong.** It said "the sampler
+   wastes budget on near-unique group keys", generalising from IEEE. The
+   measurement below shows that is half the story on one dataset and the
+   opposite of the story on the other. The fix is two-sided as a result; see
+   "What the sampler actually does with group keys" in Part 3.
 9. **[review] DSL gaps** beyond the one Part 2 names: no rolling windows, no
    string operations, no quantile binning.
 

@@ -20,13 +20,14 @@ are hard to trust.
 from __future__ import annotations
 
 import json
+import math
 import random
 import re
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
 from ..contracts import DatasetSpec, FeatureCandidate, RunState
-from ..dsl import CAT, CONST, NUM, OPS, TIME, canonicalize, op_summary
+from ..dsl import CAT, CONST, NUM, OPS, TIME, canonicalize, compile_expr, op_summary
 
 # Constants each op is willing to take as a literal argument. Keeping this
 # table small is deliberate: an unbounded literal space lets the sampler waste
@@ -36,6 +37,69 @@ _CONST_CHOICES: dict[str, list[float]] = {
     "fillna": [0, -1, -999],
 }
 _DEFAULT_CONSTS = [0, 1, 10]
+
+# How many group keys are drawn per slot before one is chosen by weight.
+# Small on purpose: this is a prior, not a filter. A hard filter would bar
+# whole neighbourhoods of the search space, which is the failure mode the
+# `_weight` comment below already warns about.
+_KEY_TRIES = 6
+
+
+def key_prior_weight(n_unique: int, n_rows: int) -> float:
+    """Prior weight for a group key with `n_unique` levels over `n_rows` rows.
+
+    Two-sided, and each side was put here by a measured defect in a *different*
+    dataset. Neither side names a column, so this stays domain-free and both
+    planner arms can have it.
+
+    `log2(c)` -- a key can carry at most log2(c) bits about the row it labels.
+    On IEEE-CIS the sampler picks uniformly over 46 categoricals, most of them
+    3-level M/id flag columns, so `card1` (8290 levels) was proposed 0.55 times
+    per 30 candidates. The waste there is keys that are too *coarse*.
+
+    `(1 - c/n)` -- the fraction of rows that have at least one other row
+    sharing their key, and exactly the non-null fraction of every causal
+    expanding statistic (invariant 8: the first row of each key is null). On
+    the synthetic oracle 15% of proposed keys had c/n > 0.10 and 5% > 0.60,
+    almost all of them `day_offset(TransactionDT, <continuous>)`. The waste
+    there is keys that are near-*unique*.
+
+    Zero at both ends: a constant key (c <= 1) groups nothing, a unique key
+    (c >= n) groups every row alone.
+
+    This is target-free -- permuting the target column does not change any
+    n_unique -- so it does not touch invariant 4.
+    """
+    if n_unique <= 1 or n_unique >= n_rows or n_rows <= 1:
+        return 0.0
+    return math.log2(n_unique) * (1.0 - n_unique / n_rows)
+
+
+def frame_key_cardinality(frame, spec: DatasetSpec) -> Callable[[str], int]:
+    """Exact distinct-value count of a group-key expression, memoised.
+
+    Counted on the same frame the run evaluates on, never on a subsample.
+    Item 5 in DESIGN.md is the same bug in the opposite direction: a key that
+    looks near-unique in a 50k slice is not near-unique in 150k, and estimating
+    c/n from a subsample would put that error inside the fix for item 8.
+    A run proposes on the order of a hundred distinct keys, so exact counting
+    is affordable.
+    """
+    columns = set(frame.columns)
+    cache: dict[str, int] = {}
+
+    def cardinality(expr: str) -> int:
+        if expr not in cache:
+            try:
+                compiled = compile_expr(expr, columns, spec.time_col)
+                cache[expr] = int(frame.select(compiled.alias("__k"))["__k"].n_unique())
+            except Exception:
+                # An expression the compiler rejects is about to be dropped by
+                # the validator anyway; weight 0 keeps it out of the sample.
+                cache[expr] = 0
+        return cache[expr]
+
+    return cardinality
 
 
 class Planner(Protocol):
@@ -81,6 +145,13 @@ class TemplatePlanner:
     # for any result that is meant to describe a deployable system: a fraud
     # model in production cannot use a whole-frame group mean.
     causal_only: bool = False
+
+    # Cardinality-aware prior over group keys (DESIGN.md item 8). Off unless a
+    # cardinality function is supplied -- see `frame_key_cardinality`. When it
+    # is None the generator takes exactly the code path it took before the
+    # prior existed and consumes the rng in the same order, so every oracle
+    # number measured so far stays reproducible as the control.
+    key_cardinality: Callable[[str], int] | None = None
 
     def __post_init__(self) -> None:
         self._rng = random.Random(self.seed)
@@ -198,6 +269,54 @@ class TemplatePlanner:
         if kind == CONST:
             return None  # handled by the caller, which knows the op
 
+        if kind == CAT and self.key_cardinality is not None:
+            return self._gen_key(spec, numeric, categorical, depth)
+
+        return self._gen_raw(kind, spec, numeric, categorical, depth)
+
+    def _gen_key(
+        self,
+        spec: DatasetSpec,
+        numeric: list[str],
+        categorical: list[str],
+        depth: int,
+    ) -> str | None:
+        """Draw `_KEY_TRIES` keys the old way, then pick one weighted by the prior.
+
+        Sampling the candidates from the unchanged generator and reweighting
+        them, rather than filtering the pool, is what lets the prior cover keys
+        the sampler *builds* -- `combine(card1, addr1)`,
+        `day_offset(TransactionDT, D1)` -- with no per-op cardinality table. On
+        the oracle the built keys are where the near-unique waste lives: 48% of
+        them sit above c/n = 0.10 against 0% of the bare columns.
+
+        If every draw weighs zero the schema has no usable key at this depth;
+        return the first one and let the evaluator reject it, since returning
+        None would throw away the whole enclosing expression.
+        """
+        assert self.key_cardinality is not None
+        drawn: list[str] = []
+        weights: list[float] = []
+        for _ in range(_KEY_TRIES):
+            expr = self._gen_raw(CAT, spec, numeric, categorical, depth)
+            if expr is None:
+                continue
+            drawn.append(expr)
+            weights.append(key_prior_weight(self.key_cardinality(expr), spec.n_rows))
+        if not drawn:
+            return None
+        if sum(weights) <= 0:
+            return drawn[0]
+        return self._rng.choices(drawn, weights=weights, k=1)[0]
+
+    def _gen_raw(
+        self,
+        kind: str,
+        spec: DatasetSpec,
+        numeric: list[str],
+        categorical: list[str],
+        depth: int,
+    ) -> str | None:
         at_leaf = depth >= self.max_depth
         if kind == NUM:
             pool = numeric

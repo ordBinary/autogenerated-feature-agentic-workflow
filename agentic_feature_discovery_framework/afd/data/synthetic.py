@@ -114,6 +114,7 @@ def make_synthetic(
     velocity_weight: float = 0.7,
     hour_weight: float = 0.6,
     irreducible_noise_std: float = 1.35,
+    n_distractor_keys: int = 0,
     name: str = "synthetic-ieee-like",
 ) -> tuple[pl.DataFrame, DatasetSpec, list[GroundTruthFeature]]:
     """Generate an IEEE-CIS-shaped frame with a known, DSL-expressible signal.
@@ -192,6 +193,26 @@ def make_synthetic(
             noise_cols[f"noise_{i}"] = rng.uniform(-1.0, 1.0, size=n_rows)
         else:
             noise_cols[f"noise_{i}"] = rng.lognormal(0.0, 1.0, size=n_rows)
+
+    # -- distractor group keys: high cardinality, zero signal ----------------
+    # These exist to falsify the cardinality prior (DESIGN.md item 8). The
+    # prior prefers keys with many levels, and the oracle's one signal-bearing
+    # key (`card_id`) also happens to have the most levels -- so an oracle
+    # without distractors cannot tell "cardinality proxies usefulness" apart
+    # from "chases cardinality". A dkey has card_id's shape and no relation to
+    # the target whatsoever: if the prior is only cardinality-chasing, the
+    # dkeys absorb the reallocated budget and recovery does not improve.
+    #
+    # Drawn from a separate stream so that at the default of 0 the main rng is
+    # untouched and every oracle number measured before this existed still
+    # reproduces exactly.
+    distractor_cols: dict[str, np.ndarray] = {}
+    if n_distractor_keys:
+        drng = np.random.default_rng(seed + 10_000)
+        for i in range(n_distractor_keys):
+            distractor_cols[f"dkey_{i}"] = drng.choice(
+                n_cards, size=n_rows, p=card_weights
+            ).astype(np.int64)
 
     frame = pl.DataFrame(
         {

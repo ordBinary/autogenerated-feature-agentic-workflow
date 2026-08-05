@@ -19,7 +19,12 @@ import time
 import numpy as np
 
 from .agents.critic import RuleCritic
-from .agents.planner import LLMPlanner, TemplatePlanner, anthropic_client
+from .agents.planner import (
+    LLMPlanner,
+    TemplatePlanner,
+    anthropic_client,
+    frame_key_cardinality,
+)
 from .contracts import Budget
 from .evaluation.harness import EvalHarness, HarnessConfig
 from .evaluation.protocol import TemporalProtocol
@@ -77,6 +82,16 @@ def build_parser() -> argparse.ArgumentParser:
             "prediction time. Use it for any number meant to describe a "
             "deployable fraud model; 'all' reproduces the convention used by "
             "published IEEE-CIS work, which aggregates over the whole frame."
+        ),
+    )
+    p.add_argument(
+        "--key-prior",
+        action="store_true",
+        help=(
+            "Weight group-key sampling by cardinality: prefer keys with enough "
+            "levels to carry information and enough rows per level to estimate "
+            "an aggregate. Off by default so the pre-prior runs stay the "
+            "control arm. See DESIGN.md item 8."
         ),
     )
     p.add_argument(
@@ -157,7 +172,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.planner == "llm":
         planner = LLMPlanner(client=anthropic_client(model=args.model))
     else:
-        planner = TemplatePlanner(seed=args.seed, causal_only=args.ops == "causal")
+        planner = TemplatePlanner(
+            seed=args.seed,
+            causal_only=args.ops == "causal",
+            key_cardinality=(
+                frame_key_cardinality(frame, spec) if args.key_prior else None
+            ),
+        )
 
     memory_dir = args.memory_dir
     if memory_dir is None:
