@@ -1,0 +1,12 @@
+v2 proposal-level diagnostic, oracle WITH 3 distractors
+  no prior: card_id mentions 4.24 +- 2.92   near-unique share 0.206
+  prior   : card_id mentions 2.72 +- 2.20   near-unique share 0.098
+
+  mention sd ratio      0.753
+  PREDICTED holdout sd ratio  0.801   (pass bar <= 0.67)
+  n=26 resolves 0.60; a true ratio of 0.80 returns UNRESOLVED
+
+  mention mean ratio    0.642  -> mean delta predicted to FALL
+
+IEEE (no distractors possible): card1 mentions 0.52 -> 1.08,
+  top keys move from id_30/M7 flags to card2/DeviceInfo/addr1.
