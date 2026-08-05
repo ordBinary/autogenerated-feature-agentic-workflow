@@ -195,6 +195,65 @@ under-credits again: the loop accepted `mean_by(TransactionAmt, card_id)`
 item 6. The +0.0449 holdout gain is the better evidence that real signal was
 found.
 
+## How stable is a single run? It is not.
+
+Runs of 2026-08-06. This is the most consequential measurement in this file and
+it invalidates the way every other number here is reported.
+
+The synthetic oracle was re-run at 5 seeds on the current code (36 ops) and at
+5 seeds on `0701827`, the commit before the six causal grouped operations were
+added (30 ops). Same rows, same budget, same protocol.
+
+| Arm | Mean holdout delta | sd | min | max | spread |
+|---|---:|---:|---:|---:|---:|
+| current, 36 ops | +0.02695 | 0.01819 | +0.00832 | +0.04601 | 5.5× |
+| pre-causal-ops, 30 ops | +0.01685 | 0.02538 | +0.00254 | +0.06203 | 24.4× |
+
+Difference between arms: **+0.01010, se 0.01396, t = 0.72.** No detectable
+effect. The op set is not the story.
+
+**What decides a run is whether it finds the right group key.** Across all ten
+runs, the number of candidates mentioning `card_id` — the only key the oracle's
+signal lives in — correlates with the holdout delta at **r = 0.91**. A run that
+proposes 22 `card_id` candidates gains ~0.046; one that proposes 5 gains
+~0.010. The planner samples keys without knowing which one matters, and the
+critic's refine bias compounds an early hit, so the outcome is close to
+decided by the first few draws.
+
+### This breaks the experiment the framework was built for
+
+Part 4 item 10 proposes LLM arm versus control arm at **5 seeds each**. With a
+pooled sd of 0.0221, that design detects a difference of about **0.0405**. The
+entire mean effect of a whole run is **0.0270**. The planned experiment cannot
+detect the effect it is looking for even if the LLM arm were perfect and the
+control arm found nothing. Running it as specified would produce a null result
+that means nothing, and a null result that means nothing is worse than no
+result, because it reads like evidence.
+
+Item 10 is blocked until either the variance comes down or the seed count goes
+up. Reducing the variance is the better path and item 8 is the lever: a
+cardinality-aware prior over group keys attacks the exact term that r = 0.91
+identifies, and it is domain-free, so both arms get it and the comparison stays
+fair.
+
+### What this costs the numbers already in this file
+
+Every result above is a single run. They are draws from a distribution this
+wide, quoted as point estimates. The synthetic `+0.04486` in the table below
+sits inside the measured range and is not reproducible as a specific value; the
+IEEE `+0.00794` and `+0.00568` were measured the same way and carry the same
+exposure, though the IEEE variance has not been measured yet. Treat every
+single-run figure in Part 3 as one sample, not as the system's performance.
+
+**Two wrong explanations were published on the way to this one**, and they are
+recorded because the failure mode is the point. Seed 0 alone gave +0.01081 on
+current code against +0.06203 pre-ops, and that was written up as the causal-ops
+commit costing discovery. The candidate composition then showed group keys, not
+op families, had shifted, and that was written up as key-sampling dilution.
+Both were mechanisms inferred from one seed. Replication showed the arms do not
+differ at all. The rule this earns: **do not write the explanation before
+running the measurement that discriminates it.**
+
 ## Can precision at review capacity drive the accept gate? No.
 
 Negative result. The change was pre-registered in
@@ -327,17 +386,22 @@ independent review agent.
     Do not tune the capacity until one of these passes the oracle — picking the
     k that makes the gate look good is the outer-loop version of the selection
     effect this framework exists to prevent.
-8. **Control-arm coverage.** The sampler wastes budget on near-unique group
-   keys. A cardinality-aware prior over group keys is domain-free and
-   available to both arms, so it is a fair improvement.
+8. **Control-arm coverage — now the highest-value item in this file.** The
+   sampler wastes budget on near-unique group keys. A cardinality-aware prior
+   over group keys is domain-free and available to both arms, so it is a fair
+   improvement. Promoted from Medium on evidence: key selection correlates
+   with the holdout delta at r = 0.91 across ten runs, and it is the variance
+   term blocking item 10.
 9. **[review] DSL gaps** beyond the one Part 2 names: no rolling windows, no
    string operations, no quantile binning.
 
 ## The actual experiment
 
-10. **Run the LLM arm** against the control arm at equal evaluation budget, 5
-    seeds each. The apparatus is now trustworthy enough for this to mean
-    something.
+10. **Run the LLM arm** against the control arm at equal evaluation budget.
+    **Blocked, and the block is measured**: at 5 seeds each the design resolves
+    a difference of 0.0405 while a whole run is worth 0.0270 (Part 3). Do item
+    8 first, then re-measure the variance, then choose a seed count from it.
+    Running this before then produces an uninterpretable null.
 11. **Integrate external baselines** — OpenFE, AutoFeat, featuretools/DFS,
     CAAFE, LLM-FE. Without them this is internally valid but not comparable to
     published work.

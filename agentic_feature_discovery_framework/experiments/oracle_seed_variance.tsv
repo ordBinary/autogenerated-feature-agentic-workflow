@@ -1,0 +1,9 @@
+arm	seed	n_accepted	holdout_delta	card_id_mentions
+current	1	7	0.04550	23
+pre_ops	1	8	0.00919	12
+current	2	8	0.02411	14
+pre_ops	2	2	0.00254	11
+current	3	5	0.00832	8
+pre_ops	3	7	0.00653	9
+current	4	9	0.04601	22
+pre_ops	4	2	0.00397	10
