@@ -346,6 +346,64 @@ with `card_id`'s shape and no relation to the target, which is what makes the
 claim falsifiable. The losing condition is pre-registered at the top of
 `experiments/key_prior_check.py`.
 
+### The first version of the prior was wrong, and a diagnostic caught it
+
+Worth recording because the error was cheap to catch and was nearly not caught
+at all.
+
+v1 was `log2(c) * (1 - c/n)`. Both terms are the right *quantities*:
+`(1 - c/n)` is exactly the non-null fraction of a causal expanding statistic
+(invariant 8). But it decays linearly while `log2(c)` grows, and the product
+peaks at **c/n = 0.098** — the function rated a key grouping ten rows *above*
+`card_id`, and rated a key at c/n = 0.5 above `addr_id`. It promoted the waste
+it was written to suppress.
+
+| | oracle | IEEE |
+|---|---:|---:|
+| near-unique share, no prior | 0.150 | 0.014 |
+| near-unique share, **v1** prior | **0.162** | **0.056** |
+| near-unique share, **v2** prior | **0.098** | 0.024 |
+
+This was computable with zero runs — tabulate the weight across c/n and look.
+It was found instead by a sampling diagnostic that the pre-registration had
+listed under "endpoints that cannot fail". So that classification was itself
+unreliable, which is the more useful lesson: a diagnostic declared incapable
+of failing is one nobody is checking.
+
+v2 replaces the decay with the shrinkage weight `m / (m + k)`, m = n/c rows per
+group, k = 10. It decays like 1/c rather than linearly.
+`tests/test_key_prior.py` makes the tabulation a gate.
+
+Two things the fix exposed, both left standing rather than patched:
+
+- **`card1` ranks *below* `addr1` under v2** at k=10, because 8290 levels in
+  120k rows is 14 rows each and an expanding statistic over ~7 earlier rows is
+  thin. A test asserting `card1` should win was written and then deleted: that
+  is the IEEE-CIS answer key smuggled into a gate, exactly the line CLAUDE.md
+  draws between domain knowledge and recitation.
+- **k is a declared choice, not an inert constant.** Across k = 5..30 the two
+  defects the prior exists to fix stay fixed, but which *entity* key ranks top
+  does change. An earlier comment claimed the whole ranking was k-insensitive.
+  It is not.
+
+### What the prior does once the decoys are there
+
+With three decoy keys of identical cardinality beside `card_id`:
+
+| oracle, 3 distractors | `card_id` mentions | near-unique share |
+|---|---:|---:|
+| no prior | 4.24 ± 2.92 | 0.206 |
+| v2 prior | 2.72 ± 2.20 | 0.098 |
+
+On IEEE the coarse-key half works as intended: `card1` mentions go 0.52 → 1.08
+and the most-sampled keys move from `id_30`/`M7` 3-level flags to
+`card2`/`DeviceInfo`/`addr1`.
+
+But on the oracle **`card_id` mentions fall**, because the prior cannot tell it
+from three decoys of the same shape and splits the entity-key budget four ways.
+That is the falsification apparatus working: cardinality is enough to find the
+*class* of useful keys and not enough to pick the one carrying signal.
+
 ## Can precision at review capacity drive the accept gate? No.
 
 Negative result. The change was pre-registered in
