@@ -51,20 +51,51 @@ one-sided, 80% power, needs per arm:
 n = 5 -- the design DESIGN.md already rejected for item 10 -- has power 0.33
 against a halving of sd. It cannot measure this and is not an option.
 
-**n = 16 per arm** is the budget here: it resolves an sd ratio of about 0.62
-at 80% power, pins the sd itself to 0.74x-1.55x (chi-square, n=16), and at
-~7 min per run fits two arms in a night. It cannot resolve a ratio of 0.8;
-if the true reduction is that small this experiment returns "unresolved", and
-unresolved must be reported as unresolved, not as failure and not as success.
-The same n resolves a mean difference of 0.0144 -- coarser than a whole run's
-0.0270 gain, which is why the mean is only a veto.
+**n = 26 per arm.**
+
+AMENDMENT, recorded before any run of this experiment and before any holdout
+number from it was seen. The figure was first set at 16 on an assumed ~7 min
+per run, carried over from the IEEE timing in DESIGN.md. A synthetic run was
+then timed at **2:43**, so 52 runs cost about 2.4 hours rather than 6. n was
+raised to spend the budget that measurement freed. The trigger is wall-clock,
+not a result; nothing about the endpoint or the bar has moved.
+
+n = 26 resolves an sd ratio of 0.60 at 80% power and pins the sd itself to
+about 0.78x-1.40x. It cannot resolve a ratio of 0.8; if the true reduction is
+that small this experiment returns **"unresolved"**, and unresolved must be
+reported as unresolved -- not as failure, and not as success. The same n
+resolves a mean difference of 0.0113, still coarser than a whole run's 0.0270
+gain, which is why the mean stays a veto rather than a win condition.
+
+A PREDICTION IS RECORDED BEFORE THE RUN. The free proposal-level diagnostic
+gives mean and sd of signal-key mentions per seed. If holdout delta is roughly
+linear in mentions with r = 0.91, then 83% of its variance is mention-driven
+and the predicted sd ratio is
+
+    sqrt(0.83 * (mention_sd_ratio ** 2) + 0.17)
+
+Under v1 that came to ~1.39 -- the prior was predicted to *widen* the spread,
+not narrow it. The v2 figure is computed and logged before the arms start.
+This prediction does not replace the experiment and cannot: r = 0.91 is
+observational across seeds and need not survive intervention on the sampler.
+It is here so that the run either confirms or breaks the model that the whole
+"key selection drives the outcome" story rests on, which is worth more than
+either result alone.
 
 =============================================================================
 WHAT IS *NOT* EVIDENCE HERE, AND WHY
 =============================================================================
 
-Four tempting endpoints are reported as diagnostics only. None of them can
-fail, so none of them are the test:
+Four tempting endpoints are reported as diagnostics only. None of them is the
+test. I first wrote that none of them *can fail* -- and one promptly did, which
+is worth keeping on the record because it means this classification was itself
+unreliable and should not be trusted for the rest.
+
+Item 1 below was called mechanical. It was not: under v1 of the weight the
+near-unique share went UP, 0.150 -> 0.162 on the oracle and 0.014 -> 0.056 on
+IEEE, because log2(c) outgrew the (1 - c/n) decay. A diagnostic I had declared
+incapable of failing is what caught the defect. Read the remaining three as
+"probably mechanical, unverified", not as guaranteed.
 
 0. "The prior raises the mean holdout delta." It might, and that is welcome,
    but it is not what blocks item 10. See PRIMARY above.
