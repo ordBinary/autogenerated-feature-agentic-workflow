@@ -21,8 +21,11 @@ always the answer to "what should I do next".
 pip install -r requirements.txt
 python scripts/fetch_data.py          # no-op if data/raw/*.parquet is present
 cd agentic_feature_discovery_framework
-python -m pytest tests/ -q -p no:faulthandler    # expect 54 passed
+python -m pytest tests/ -q -p no:faulthandler    # expect 64 passed
 ```
+
+Run pytest from `agentic_feature_discovery_framework/`, not the repo root:
+collection fails from the root on import paths.
 
 **If this folder arrived as a zip, the data is already in it.** Check
 `data/raw/` for `train_transaction.parquet` (73 MB, 590,540 × 394) and
@@ -96,6 +99,15 @@ reasoning; this is the index.
    earlier row to aggregate. Filling it with a group statistic puts the leak
    straight back.
 
+9. **Never quote a single run as a result.** A run's holdout delta is a draw
+   from a wide distribution: the oracle spreads 5-24× across seeds, and the
+   IEEE deployable gain has a standard deviation equal to its mean. What
+   decides a run is mostly whether the planner happens to find the group key
+   the signal lives in — measured at r = 0.91. Replicate across seeds and
+   report mean, sd and the sign count. Invariant 1 stops the loop fooling
+   itself; this one stops *you* fooling yourself one level up. See DESIGN.md
+   Part 3, "How stable is a single run?".
+
 ## Where things are
 
 ```
@@ -113,10 +125,13 @@ legacy/            the original skeleton, kept for reference. Do not extend.
 
 ## State of play
 
-**Working and measured.** On IEEE-CIS with `--ops causal`, 6 features accepted,
-holdout AUC +0.00568 with zero contaminated features. With `--ops all`
-(the convention in published work) +0.00794, but 4 of 8 features saw the
-holdout period.
+**Working and measured, over five seeds.** On IEEE-CIS with `--ops causal`, the
+holdout AUC gain is **+0.00451 ± 0.00208**, positive in 5 of 5 runs (sign test
+p = 0.031) with **zero contaminated features in all five**. The direction is
+established; the magnitude is not — the sd equals the mean. The +0.00568 quoted
+before was one run, near the 80th percentile of that sample. With `--ops all`
++0.00794, but 4 of 8 features saw the holdout period; that figure is also a
+single run and its variance is unmeasured.
 
 **Not yet run: the LLM arm.** `LLMPlanner` is written and wired but has never
 executed. It needs `pip install anthropic` and an API key. The control arm
@@ -124,10 +139,18 @@ executed. It needs `pip install anthropic` and an API key. The control arm
 so the only defensible claim — *LLM planning beats random type-correct sampling
 at equal evaluation budget* — stays falsifiable.
 
-**Recommended next step**, per the project owner's direction: change the metric
-from AUC to precision at a fixed review capacity. At a 3.5% positive rate no
-fraud team reviews every alert, so AUC rewards features that do not help. Do
-this *before* running the LLM arm, because it changes which features look good.
+**Done and rejected: precision at a fixed review capacity.** It is measured on
+every fit at 0.5/1/2% and reported beside AUC, and `--metric precision` works.
+It cannot drive the accept gate: its noise band is wider than the effects it
+judges, on the oracle and on IEEE-CIS both. The gate stays on AUC. The question
+behind the idea — does AUC credit ranking no one acts on? — is still open,
+because the measurement is not precise enough to answer it. DESIGN.md Part 4
+item 12 lists the three untried fixes.
+
+**Next step: item 8, a cardinality-aware prior over group keys.** It is the
+variance term that blocks the LLM arm. Item 10 as written (5 seeds per arm)
+resolves 0.0405 while a whole run is worth 0.0270, so it cannot detect its own
+effect; do item 8, re-measure the variance, then pick a seed count from it.
 
 ## Direction
 
