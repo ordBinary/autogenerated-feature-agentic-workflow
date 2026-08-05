@@ -19,27 +19,55 @@ prefers many levels wins there for the wrong reason.
 THE LOSING CONDITION (primary, pre-registered)
 =============================================================================
 
-Run the oracle with `n_distractor_keys=3`: three keys shaped exactly like
-`card_id` -- same level count, same Zipf skew -- and independent of the target.
-The prior now cannot prefer `card_id` on cardinality alone; three equally
-attractive decoys sit beside it.
+**The endpoint is the spread, not the mean.** Item 8 exists to cut the
+between-seed variance that blocks item 10. A prior that lifts the mean holdout
+delta and leaves sd at 0.0182 passes a mean test and unblocks nothing, so a
+mean test is the wrong test.
 
-**The change FAILS if, with distractors present, the prior does not raise the
-mean holdout delta over the no-prior arm on the same seeds.**
+Both arms run the oracle with `n_distractor_keys=3`: three keys shaped exactly
+like `card_id` -- same level count, same Zipf skew -- and independent of the
+target. The prior then cannot prefer `card_id` on cardinality alone, because
+three equally attractive decoys sit beside it. Arms differ in the prior only
+(protocol rule 3, one change per experiment).
 
-A prior that only chases cardinality spends its reallocated budget on the
-dkeys and gains nothing. A prior that is a real proxy still gains, because
-`card_id` remains the key whose aggregates predict.
+**PRIMARY. The change FAILS if the between-seed sd of the holdout delta does
+not fall by at least a third (sd ratio <= 0.67, i.e. 0.0182 -> 0.0122).**
 
-Report the sign and the magnitude on every seed, not the mean alone. Part 3 of
-DESIGN.md is about what a single run's delta is worth (invariant 9).
+**SECONDARY, a veto not a win condition. It also FAILS if the mean holdout
+delta falls by more than the design can call noise.** Buying variance
+reduction by making every run mediocre is not progress.
+
+Seed count, stated before running. The F test on two variances at alpha 0.05
+one-sided, 80% power, needs per arm:
+
+    sd ratio   sd falls to   n/arm
+      0.90       0.01637      559
+      0.80       0.01455      127
+      0.70       0.01273       51
+      0.60       0.01091       26
+      0.50       0.00910       15
+      0.40       0.00728       10
+
+n = 5 -- the design DESIGN.md already rejected for item 10 -- has power 0.33
+against a halving of sd. It cannot measure this and is not an option.
+
+**n = 16 per arm** is the budget here: it resolves an sd ratio of about 0.62
+at 80% power, pins the sd itself to 0.74x-1.55x (chi-square, n=16), and at
+~7 min per run fits two arms in a night. It cannot resolve a ratio of 0.8;
+if the true reduction is that small this experiment returns "unresolved", and
+unresolved must be reported as unresolved, not as failure and not as success.
+The same n resolves a mean difference of 0.0144 -- coarser than a whole run's
+0.0270 gain, which is why the mean is only a veto.
 
 =============================================================================
 WHAT IS *NOT* EVIDENCE HERE, AND WHY
 =============================================================================
 
-Three tempting endpoints are reported by this script as diagnostics only. None
-of them can fail, so none of them are the test:
+Four tempting endpoints are reported as diagnostics only. None of them can
+fail, so none of them are the test:
+
+0. "The prior raises the mean holdout delta." It might, and that is welcome,
+   but it is not what blocks item 10. See PRIMARY above.
 
 1. "The prior lowers the share of proposed keys with c/n > 0.10." Mechanical:
    the (1 - c/n) term is defined to do this.

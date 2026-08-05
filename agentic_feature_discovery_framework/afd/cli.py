@@ -39,6 +39,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default="claude-sonnet-5", help="model for --planner llm")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--rows", type=int, default=100_000, help="synthetic row count")
+    p.add_argument(
+        "--distractor-keys",
+        type=int,
+        default=0,
+        help=(
+            "synthetic only: add N high-cardinality group keys shaped like "
+            "card_id but independent of the target. They make the cardinality "
+            "prior falsifiable -- see experiments/key_prior_check.py."
+        ),
+    )
     p.add_argument("--sample-rows", type=int, default=120_000, help="ieee slice size")
     p.add_argument("--iterations", type=int, default=6)
     p.add_argument("--evaluations", type=int, default=80)
@@ -141,7 +151,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.dataset == "synthetic":
         from .data.synthetic import make_synthetic
 
-        frame, spec, ground_truth = make_synthetic(n_rows=args.rows, seed=args.seed)
+        frame, spec, ground_truth = make_synthetic(
+            n_rows=args.rows,
+            seed=args.seed,
+            n_distractor_keys=args.distractor_keys,
+        )
     else:
         from .data.ieee import load_ieee
 
