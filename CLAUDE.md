@@ -147,10 +147,24 @@ behind the idea — does AUC credit ranking no one acts on? — is still open,
 because the measurement is not precise enough to answer it. DESIGN.md Part 4
 item 12 lists the three untried fixes.
 
-**Next step: item 8, a cardinality-aware prior over group keys.** It is the
-variance term that blocks the LLM arm. Item 10 as written (5 seeds per arm)
-resolves 0.0405 while a whole run is worth 0.0270, so it cannot detect its own
-effect; do item 8, re-measure the variance, then pick a seed count from it.
+**Done and unresolved: item 8, a cardinality-aware prior over group keys.**
+Built, pre-registered, run at 26 seeds per arm against decoy keys. sd ratio
+0.829 against a bar of 0.67 (p = 0.18) — no pass, and not a refutation either.
+The prior finds the *class* of useful keys but moves budget onto decoys of the
+same cardinality, so it dilutes rather than concentrates. `--key-prior` is in
+the code, off by default. It was not re-tuned: one shot per pre-registration.
+
+Two results outlive it. The r = 0.91 key-selection model made a correct advance
+prediction (0.801 predicted, 0.829 observed), so it survives intervention and
+not just observation — future sampler changes can be costed from a free
+proposal-level measurement before spending any runs. And the oracle variance is
+now measured at n = 26 rather than n = 5.
+
+**Next step: item 10, the LLM arm. It is unblocked and costed at 23 seeds per
+arm.** The blocker was never irreducible variance; it was an n = 5 estimate
+whose own CI was 0.60x-2.87x. The plain oracle is **+0.03622 ± 0.01562** at
+n = 26, and 23 seeds per arm resolve half a run's gain. Needs
+`pip install anthropic`, an API key, and its own pre-registration first.
 
 ## Direction
 

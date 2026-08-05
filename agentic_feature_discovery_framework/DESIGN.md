@@ -404,6 +404,84 @@ from three decoys of the same shape and splits the entity-key budget four ways.
 That is the falsification apparatus working: cardinality is enough to find the
 *class* of useful keys and not enough to pick the one carrying signal.
 
+## Does the cardinality prior cut the variance? Unresolved, and it does not unblock item 10.
+
+The pre-registered test, 26 seeds per arm, both arms with three decoy keys,
+arms differing in the prior only. Losing condition written and committed before
+any run: **fails unless the between-seed sd falls by at least a third**.
+
+| Arm (n = 26) | Mean holdout delta | sd | sd 95% CI |
+|---|---:|---:|---:|
+| decoys, no prior | +0.02460 | 0.01816 | 0.01424 – 0.02507 |
+| decoys, **prior** | +0.01933 | 0.01506 | 0.01181 – 0.02079 |
+
+**sd ratio 0.829, F = 0.688, one-sided p = 0.18. The bar was 0.67 and the
+design resolves 0.60, so this is UNRESOLVED, not a pass and not a refutation.**
+The mean fell 0.00527 (t = −1.14, p = 0.26); the secondary veto did not fire at
+this n either. The pre-registration said unresolved must be reported as
+unresolved, so that is what this is. **One shot per pre-registration: the prior
+was not adjusted and re-run.**
+
+What *is* established is the mechanism, from the accepted-feature composition:
+
+| | no prior | prior |
+|---|---:|---:|
+| `card_id` features accepted | 2.19 | **1.46** |
+| decoy (`dkey_*`) features accepted | 0.65 | **0.96** |
+
+The prior moved budget from the signal-bearing key onto the decoys. That is the
+cardinality-chasing signature the decoys were added to detect, and it is why
+the mean drifted down rather than up. Cardinality identifies the *class* of
+useful keys — which is real, and visible on IEEE, where the top keys move off
+the 3-level flags — but it cannot pick which entity key carries signal, and on
+a schema with several similar-shaped keys it dilutes.
+
+**The prediction survived intervention.** Logged before the runs, from the
+proposal-level mention sd and r = 0.91: predicted sd ratio **0.801**; observed
+**0.829**. This is the more valuable result of the night. r = 0.91 was an
+observational correlation across seeds, and the standing worry was that it
+would not survive an intervention on the sampler. It did. The model "key
+selection drives the run outcome, and you can predict a run-level change from a
+free proposal-level measurement" is now supported by a prediction made in
+advance rather than by a correlation read afterwards.
+
+That model is reusable: any future change to key sampling can be costed in
+seconds, and only the ones predicted to matter need to be paid for in runs.
+
+### Item 10 is unblocked — by measuring the variance, not by the prior
+
+The plain oracle, no prior and no decoys, at **n = 26**:
+
+**+0.03622 ± 0.01562** (sd 95% CI 0.01225 – 0.02156).
+
+The n = 5 estimate this file has been using was 0.01819 with a CI of
+0.60×–2.87×. The new estimate sits inside that, so nothing is contradicted —
+but the interval is less than half as wide, and that is what item 10 needed.
+
+Seed counts for item 10 (LLM arm vs control, unpaired, alpha 0.05, power 0.80),
+computed from the measured sd:
+
+| Difference to resolve | As a share of a whole run's gain | n per arm |
+|---:|---:|---:|
+| 0.02700 | 100% | 7 |
+| 0.02025 | 75% | 11 |
+| 0.01350 | 50% | **23** |
+| 0.00891 | 33% | 50 |
+| 0.00675 | 25% | 86 |
+
+**Item 10 costs 23 seeds per arm** to resolve half a run's worth of gain, and
+at ~2.5 min a synthetic run that is about two hours per arm. The original
+design failed because n = 5 was too few, not because the variance was
+irreducible. The block was a measurement problem the whole time.
+
+Unpaired throughout: Part 3 measured the arms correlating at −0.48 across
+seeds, so pairing made the design worse.
+
+One number worth flagging for whoever runs item 10: adding three decoy columns
+cost **0.0116** of mean holdout gain on its own (+0.03622 plain against
++0.02460 with decoys, no prior in either). Schema width dilutes the sampler
+badly, which is the same mechanism r = 0.91 describes, seen from another angle.
+
 ## Can precision at review capacity drive the accept gate? No.
 
 Negative result. The change was pre-registered in
@@ -536,27 +614,47 @@ independent review agent.
     Do not tune the capacity until one of these passes the oracle — picking the
     k that makes the gate look good is the outer-loop version of the selection
     effect this framework exists to prevent.
-8. **Control-arm coverage — now the highest-value item in this file.** A
-   cardinality-aware prior over group keys is domain-free and available to
-   both arms, so it is a fair improvement. Promoted from Medium on evidence:
-   key selection correlates with the holdout delta at r = 0.91 across ten
-   runs, and it is the variance term blocking item 10.
+8. ~~**Control-arm coverage.** A cardinality-aware prior over group keys.~~
+   **Done and unresolved.** Built, pre-registered and run at 26 seeds per arm.
+   sd ratio 0.829 against a bar of 0.67 (p = 0.18) — not a pass, and the
+   design cannot call it a refutation either. The prior moves budget onto
+   decoy keys of the same cardinality, so it finds the *class* of useful keys
+   without picking the one carrying signal. `--key-prior` stays in the code,
+   off by default, with the result in Part 3. **Not re-tuned: one shot per
+   pre-registration.**
 
-   **The premise this item was written on was wrong.** It said "the sampler
-   wastes budget on near-unique group keys", generalising from IEEE. The
-   measurement below shows that is half the story on one dataset and the
-   opposite of the story on the other. The fix is two-sided as a result; see
-   "What the sampler actually does with group keys" in Part 3.
+   Two things came out of it that outlive the prior. The premise the item was
+   written on ("the sampler wastes budget on near-unique group keys") was
+   false and is corrected in Part 3. And the r = 0.91 key-selection model now
+   has a successful advance prediction behind it, which makes future sampler
+   changes costable for free — see below.
+
+   What is still open, and is the honest next version of this item: the prior
+   ranks keys by *shape* alone. Ranking them by shape plus a target-free
+   measure of within-key structure — how much of a numeric column's variance
+   is between-key rather than within-key — would distinguish `card_id` from a
+   decoy, and would still never touch the target. Untried, and it must get its
+   own pre-registration.
 9. **[review] DSL gaps** beyond the one Part 2 names: no rolling windows, no
    string operations, no quantile binning.
 
 ## The actual experiment
 
 10. **Run the LLM arm** against the control arm at equal evaluation budget.
-    **Blocked, and the block is measured**: at 5 seeds each the design resolves
-    0.0405 unpaired and 0.0488 paired, while a whole run is worth 0.0270
-    (Part 3). Do item 8 first, then re-measure the variance, then choose a seed
-    count from it. Running this before then produces an uninterpretable null.
+    **Unblocked, and costed: 23 seeds per arm.**
+
+    The block was never that the variance was irreducible — it was that the
+    variance was measured at n = 5, where the sd's own CI is 0.60x-2.87x. At
+    n = 26 the plain oracle gives **+0.03622 ± 0.01562**, and 23 seeds per arm
+    resolve half a whole run's gain (0.0135). At ~2.5 min a synthetic run that
+    is about two hours per arm. Unpaired: the arms correlate at −0.48.
+
+    Item 8 did not deliver the variance reduction that was supposed to unblock
+    this. It did not need to. See Part 3.
+
+    Before running it: `pip install anthropic` and an API key are still
+    required, and the run should be pre-registered like any other — what
+    result would count as the LLM arm failing, written down first.
 11. **Integrate external baselines** — OpenFE, AutoFeat, featuretools/DFS,
     CAAFE, LLM-FE. Without them this is internally valid but not comparable to
     published work.
