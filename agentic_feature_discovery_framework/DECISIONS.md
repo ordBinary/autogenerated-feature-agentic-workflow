@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**39 entries: 33 git-backed, 6 recalled.** Entries are
+**40 entries: 33 git-backed, 7 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -604,6 +604,30 @@ judgment the owner may disagree with.
 `frame_key_cardinality` and `tests/test_key_prior.py` would remove it; the
 DESIGN.md write-up would then reference code that no longer exists.
 **Source:** conversation 2026-08-06/07, recalled — no artifact.
+
+## 2026-08-07 — The outer-loop rules move into the repository as PROTOCOL.md
+
+**Context:** The rules lived in a machine-local memory store outside the
+repository. A clone on another machine, or a lost memory directory, got the
+code without the rules that keep its results honest — and unlike a file, memory
+cannot be reviewed in a diff or argued with in a pull request.
+**Chose:** `PROTOCOL.md` at the repository root, beside CLAUDE.md and outside
+`agentic_feature_discovery_framework/`, because the rules govern whoever
+changes the framework rather than the framework itself. The memory entry is
+reduced to a pointer holding no rules of its own, and the file states that it
+wins any disagreement with memory.
+**Rejected:** Three alternatives. (a) Leaving the rules in memory — rejected as
+machine-bound and unreviewable. (b) Putting them inside
+`agentic_feature_discovery_framework/`, rejected because it would file
+outer-loop rules alongside the thing they constrain. (c) Keeping memory as a
+second copy of the rules, rejected because two copies drift and neither is
+then authoritative — the same reasoning that merged four documents into
+DESIGN.md on 2026-07-29.
+**Trigger:** Owner instruction.
+**Reversible?:** Cheaply, but the memory copy would have to be restored as the
+source of truth and would become machine-bound again.
+**Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
+that adds `PROTOCOL.md`.
 
 ---
 
