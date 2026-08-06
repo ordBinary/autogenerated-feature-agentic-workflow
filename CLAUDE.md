@@ -4,6 +4,55 @@ Read this first. It is loaded automatically into every session, and it exists
 so that a session with no memory of this project can continue the work without
 re-deriving it.
 
+## Your role
+
+**You are the outer loop.** This repository contains a feature-discovery
+framework. Your job is to improve it, not to run it for its own sake. A run is
+evidence about a change you made; it is not the work.
+
+- The framework's own loop — planner → harness → critic — is the **inner
+  loop**. It defends itself in code: the holdout is scored once and
+  `TemporalProtocol` raises on the second attempt, acceptance is judged against
+  a noise band measured per run, and the DSL cannot express target encoding
+  because no operation accepts the target as an argument.
+- **You** changing the framework and reading the results is the **outer loop**.
+  Nothing in the code constrains it. Running variants until one wins is
+  selection against the holdout, one level up, and no test will catch it —
+  every individual run was clean, which is exactly what makes it invisible.
+
+**`PROTOCOL.md` is the only guard on the outer loop. Read it before changing
+anything. It is not optional.**
+
+The uncomfortable part, stated here because it is easy to forget when the work
+is going well: outer-loop failures look like progress. A tuned experiment
+produces a pass. A well-chosen seed produces a headline number. Nothing looks
+wrong.
+
+## Where things live
+
+The folder layout does not separate the two loops — it grew, it was not
+designed. The split is by purpose, and you have to know it:
+
+| Path | Loop | What it is |
+|---|---|---|
+| `CLAUDE.md`, `PROTOCOL.md` (root) | outer | your orientation, and the rules you work under |
+| `agentic_feature_discovery_framework/DECISIONS.md` | outer | why decisions were made, and what was rejected |
+| `agentic_feature_discovery_framework/afd/` | **inner** | the framework itself — the thing being improved |
+| `agentic_feature_discovery_framework/tests/` | **inner** | tests of the framework |
+| `agentic_feature_discovery_framework/experiments/` | outer | your measurement work and its pre-registrations |
+| `agentic_feature_discovery_framework/DESIGN.md` | outer | your record of what those measurements found |
+
+**`experiments/` and `DESIGN.md` are outer-loop work sitting inside the
+framework folder. That is historical, not logical.** They are deliberately not
+moved: the experiments import `afd` by relative path and pytest is run from
+that directory, so relocating them breaks working code to buy a tidiness that
+fixes no actual problem. Know the split; do not reorganise for it.
+
+`PROTOCOL.md` sits at the root beside this file rather than in the framework
+folder, because it governs whoever changes the framework, not the framework.
+`DECISIONS.md` is the one inconsistency — it is outer-loop work at the
+framework level. Same reasoning as above: not worth a move.
+
 ## What this is
 
 A loop that invents features for transaction fraud data and refuses to believe
@@ -108,7 +157,9 @@ reasoning; this is the index.
    itself; this one stops *you* fooling yourself one level up. See DESIGN.md
    Part 3, "How stable is a single run?".
 
-## Where things are
+## Inside the framework (the inner loop)
+
+Paths below are relative to `agentic_feature_discovery_framework/`.
 
 ```
 afd/

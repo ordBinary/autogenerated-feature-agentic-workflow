@@ -13,20 +13,20 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**42 entries: 33 git-backed, 9 recalled.** Entries are
+**43 entries: 33 git-backed, 10 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. **Seven came from the owner**, all
+were caught by Claude rather than by review. **Eight came from the owner**, all
 marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
 mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
-arm unrun) and three on 2026-08-07 (moving the rules into the repository,
-correcting the refuted-explanation count, and adding PROTOCOL.md §5 over
-Claude's objection). Do not read this file as a record of
-a directed project.
+arm unrun) and four on 2026-08-07 (moving the rules into the repository,
+correcting the refuted-explanation count, adding PROTOCOL.md §5 over Claude's
+objection, and stating the reader's role in CLAUDE.md). Do not read this file
+as a record of a directed project.
 
 ---
 
@@ -680,6 +680,33 @@ be removed — which is more than most rules here specify about their own
 retirement.
 **Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
 that adds the section.
+
+## 2026-08-07 — CLAUDE.md states the reader's role, and the layout split is documented rather than fixed
+
+**Context:** CLAUDE.md gave setup, conventions and the next step, but never
+said what Claude's role in the project is — every session had to infer it. The
+inner/outer loop distinction the whole project rests on appeared nowhere in the
+file loaded into every session. Separately, the folder layout does not track
+that distinction: `experiments/` and `DESIGN.md` are outer-loop work sitting
+inside the framework folder.
+**Chose:** Two new sections at the top of CLAUDE.md — "Your role" (you are the
+outer loop; the inner loop defends itself in code; nothing defends the outer
+loop; PROTOCOL.md is not optional) and "Where things live" (a table mapping
+each path to a loop). The layout is **documented, not changed**.
+**Rejected:** Moving `experiments/` and `DESIGN.md` to the root so the folders
+match the concepts. Rejected because the experiments import `afd` by relative
+path and pytest is run from the framework directory, so the move breaks working
+code to buy tidiness that fixes no actual problem. Recorded here because it is
+the kind of cleanup a future session will otherwise propose again, and the
+answer should not have to be re-derived. Also rejected: leaving the existing
+"Where things are" heading in place, which would have sat next to a new "Where
+things live" and confused both — renamed to "Inside the framework (the inner
+loop)", content unchanged.
+**Trigger:** Owner instruction.
+**Reversible?:** The sections, trivially. The layout decision holds until
+someone is willing to fix the import and test paths in the same change.
+**Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
+that adds the sections.
 
 ---
 
