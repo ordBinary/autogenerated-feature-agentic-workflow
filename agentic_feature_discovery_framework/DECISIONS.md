@@ -13,20 +13,20 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**43 entries: 33 git-backed, 10 recalled.** Entries are
+**44 entries: 34 git-backed, 10 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. **Eight came from the owner**, all
+were caught by Claude rather than by review. **Nine came from the owner**, all
 marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
 mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
-arm unrun) and four on 2026-08-07 (moving the rules into the repository,
+arm unrun) and five on 2026-08-07 (moving the rules into the repository,
 correcting the refuted-explanation count, adding PROTOCOL.md §5 over Claude's
-objection, and stating the reader's role in CLAUDE.md). Do not read this file
-as a record of a directed project.
+objection, stating the reader's role in CLAUDE.md, and adding the consistency
+checker). Do not read this file as a record of a directed project.
 
 ---
 
@@ -707,6 +707,34 @@ loop)", content unchanged.
 someone is willing to fix the import and test paths in the same change.
 **Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
 that adds the sections.
+
+## 2026-08-07 — DECISIONS.md gets a consistency checker, deliberately narrow
+
+**Context:** The header counts in this file were wrong four times in a row.
+Every time the cause was the same — an entry was added and the header was not
+updated — every one was found by hand afterwards, and one survived a commit.
+Claude reported the error rate and declined to build anything, on the grounds
+that it had not been asked for.
+**Chose:** `scripts/check_decisions.py`, at the repository root beside
+`fetch_data.py`. It checks entry count, evidence-class split, owner-decision
+count, six fields exactly once per entry, chronological order, commit hashes
+resolving, and the recalled-evidence warning being present and unreworded.
+Verified by breaking the file five ways and confirming each is caught.
+**Rejected:** Three alternatives. (a) A pytest case in
+`agentic_feature_discovery_framework/tests/`, which would have run with the
+existing 74 for free — rejected because those are inner-loop tests of the
+framework, and CLAUDE.md had just documented that split; a doc-consistency
+test there would contradict it one commit later. (b) A git pre-commit hook,
+which would make it automatic — not taken, because hooks are local and
+uncommitted, so it would enforce nothing for anyone else and would hide the
+fact that the rule is still voluntary. (c) Checking more, such as whether a
+`Rejected:` field is *substantive* rather than present — rejected as
+unmeasurable; a checker that guesses at quality gives false confidence.
+**Trigger:** Owner instruction, after Claude raised the error rate and did not
+act on it.
+**Reversible?:** Trivially — delete the script and one paragraph of
+PROTOCOL.md section 6.
+**Source:** `scripts/check_decisions.py`, and PROTOCOL.md section 6
 
 ---
 

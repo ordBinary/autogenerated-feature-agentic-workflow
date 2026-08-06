@@ -257,6 +257,25 @@ decisions. Three rules govern it.
 - **Decisions settled mid-flight that never become a commit still get an
   entry.** That whole class was invisible until 2026-08-07.
 
+**Run `python scripts/check_decisions.py` before committing a change to
+DECISIONS.md.** It checks the file against its own claims: entry count,
+evidence-class split, owner-decision count, all six fields present exactly once
+per entry, chronological order, every cited commit hash resolving, and the
+recalled-evidence warning still present and unreworded. Exit code 1 on any
+failure.
+
+It exists because the header counts were wrong four times in a row, each time
+because an entry was added and the header was not, and one of those errors
+survived a commit. The owner-count check is the one that matters most: this
+file exists partly to stop the history reading as more owner-directed than it
+was, and a count that drifts upward unchallenged defeats that.
+
+Two honest limits. It checks **consistency, not truth** — it cannot tell you
+whether an entry's `Rejected:` field is accurate, and nothing replaces reading
+one. And **it is not automatic**: it is a script someone has to run, so it is
+still a rule, only a cheaper one to obey. It is the first piece of the outer
+loop with any enforcement at all, which says more about the rest than about it.
+
 The division of labour between the four files:
 
 | File | Holds |
