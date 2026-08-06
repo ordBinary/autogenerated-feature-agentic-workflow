@@ -13,18 +13,19 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**41 entries: 33 git-backed, 8 recalled.** Entries are
+**42 entries: 33 git-backed, 9 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. **Six came from the owner**, all
+were caught by Claude rather than by review. **Seven came from the owner**, all
 marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
 mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
-arm unrun) and two on 2026-08-07 (moving the rules into the repository,
-correcting the refuted-explanation count). Do not read this file as a record of
+arm unrun) and three on 2026-08-07 (moving the rules into the repository,
+correcting the refuted-explanation count, and adding PROTOCOL.md §5 over
+Claude's objection). Do not read this file as a record of
 a directed project.
 
 ---
@@ -654,6 +655,31 @@ recording it, in breach of protocol rule 2.
 **Reversible?:** Trivially, from git.
 **Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
 that makes the correction.
+
+## 2026-08-07 — "Write from it to find out it is stale" added to PROTOCOL.md as §5
+
+**Context:** The DESIGN.md miscount survived the commit that caused it and a
+day of the document being read and cited, then surfaced within minutes of
+PROTOCOL.md being drafted from the same paragraph. Claude reported the pattern
+but declined to add it, on the grounds that one instance is not evidence a
+technique generalises.
+**Chose:** Add it, with the evidence level stated in the section itself: one
+instance, found by accident, never deliberately tested, and an explicit
+instruction to delete the section if it catches nothing over the next several
+documents. The mechanism is stated plainly rather than dressed up — a sentence
+can be read past but cannot be restated without being parsed.
+**Rejected:** Two alternatives. (a) Leaving it out, which was Claude's own
+position and was overruled; the counter-argument is that the technique costs
+nothing because the second document is being written anyway, so the usual bar
+for adopting a method does not apply. (b) Stating it as an established
+practice, rejected because n=1 and because a protocol file that overstates its
+own evidence is committing the error it exists to prevent.
+**Trigger:** Owner instruction, reversing Claude's stated judgment.
+**Reversible?:** Trivially, and the section says under what condition it should
+be removed — which is more than most rules here specify about their own
+retirement.
+**Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
+that adds the section.
 
 ---
 

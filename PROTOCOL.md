@@ -209,7 +209,41 @@ into one that survived an intervention.
 
 ---
 
-## 5. Recording decisions
+## 5. Writing from a document is how you find out it is stale
+
+Reading a document does not test it. Writing a second document *from* it does.
+
+**The evidence, and it is a single instance.** `b55641d` retracted "the arms do
+not differ" on 2026-08-06 but fixed only the analysis section of DESIGN.md. The
+summary paragraph five lines later kept the retracted claim and undercounted
+the project's own recorded failures. It survived the commit that caused it. It
+survived a day of that document being read, cited and quoted back. It was found
+within minutes of this file being drafted from that paragraph.
+
+The mechanism is mechanical, not clever: a sentence can be read past, but it
+cannot be **restated** without being parsed. Summarising is a comprehension
+test that reading is not.
+
+In practice:
+
+- When a document is the source for a new one, treat every claim you carry over
+  as unverified until you check it against the primary record — the commit, the
+  run report, the code. Not against another summary.
+- Prefer restating to quoting. A quote carries an error forward intact; a
+  restatement forces it to surface.
+- When a stale claim turns up, fix the **source**, not only the copy — and say
+  what the stale claim was rather than silently overwriting it (rule 2). The
+  correction is part of the record.
+
+**Evidence level: one instance, found by accident, never deliberately tested.**
+This is not an established technique and should not be quoted as one. It is
+here because it costs nothing — the second document was being written anyway.
+If it catches nothing over the next several documents, delete this section
+rather than leaving it to accumulate authority it has not earned.
+
+---
+
+## 6. Recording decisions
 
 `agentic_feature_discovery_framework/DECISIONS.md` holds the reasoning behind
 decisions. Three rules govern it.
@@ -234,7 +268,7 @@ The division of labour between the four files:
 
 ---
 
-## 6. This file is the source of truth
+## 7. This file is the source of truth
 
 If a memory entry, a cached summary, or anything else contradicts this file,
 **this file wins.**
@@ -258,7 +292,7 @@ to prevent.
 
 - **Nothing here is enforced by code.** Every rule can be skipped silently. The
   only defences are the commit record and a reader.
-- **"Direction-changing" is a judgment call** (rule in §5). Decisions judged
+- **"Direction-changing" is a judgment call** (rule in §6). Decisions judged
   routine are never written down, and are afterwards indistinguishable from
   decisions never made.
 - **Rule 7's experiment/code distinction is a boundary, not a bright line.** It
