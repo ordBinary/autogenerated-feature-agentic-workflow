@@ -284,6 +284,79 @@ The match threshold is a declared constant, `_MATCH_RHO = 0.9`.
 noise column — across 0.8/0.9/0.95, so if the threshold ever starts deciding
 those, it has become a tuned parameter and must be defended as one.
 
+## Does screening on 50k rows throw away good features? Barely, and not usefully.
+
+Item 5 said screening on 50k while evaluating on 120k should reject features
+that a full-size screen would keep, because a group key that looks near-unique
+in a slice is not near-unique in the whole frame. It called this "a testable
+cause of the 13 `CONSTANT` rejections and the zero-acceptance run".
+
+Tested directly, with no model fits: every expression rejected as `CONSTANT`
+across 27 recorded oracle seeds, recomputed at 50k and at 120k on that seed's
+own frame.
+
+| Verdict at 50k | at 120k | count |
+|---|---|---:|
+| constant | constant | 401 |
+| ok | ok | 45 |
+| **constant** | **ok** | **7** |
+| all_null | all_null | 2 |
+| all_null | constant | 1 |
+| ok | constant | 1 |
+
+**7 of 457, or 1.53%.** The premise is true and the magnitude is negligible.
+It cannot be the cause of a zero-acceptance run.
+
+Two things make it less attractive still.
+
+**What gets rescued is waste.** Six of the seven are near-unique composite
+keys — `combine(combine3(card_id, dkey_0, dkey_0), dkey_1)` and relatives.
+These are exactly the keys item 8 measured as budget waste: they group so
+finely that at 50k almost every row is alone, and at 120k there are barely
+enough repeats to clear a degeneracy check. Rescuing them puts model fits into
+the worst-ranked part of the search space.
+
+**Screening at 50k is not purely conservative.** One expression passes the 50k
+screen and is degenerate at 120k, and one goes from all-null to constant. The
+error runs both ways, so a full-size screen is not strictly a safety
+improvement — it trades one small error for another.
+
+**On IEEE-CIS the effect is bigger, the net is zero, and the mechanism is not
+the one the item named.** 881 proposals sampled from the planner over 40 seeds,
+same test, no fits:
+
+| Verdict at 50k | at 120k | count |
+|---|---|---:|
+| ok | ok | 721 |
+| constant | constant | 137 |
+| all_null | all_null | 14 |
+| **constant** | **ok** | **5** |
+| **ok** | **constant** | **4** |
+
+5 of 156 cut features (3.21%) would survive a full screen — and 4 features pass
+the 50k screen and are degenerate at 120k, each one a wasted model fit. **Net
+gain from a full-size screen: one candidate in 881.**
+
+The rescued five are `round_to(V55, 10)`, `round_to(V64, 5)`,
+`round_to(day_of(TransactionDT), 50)` and relatives. Not one is a group key.
+They are constant in the leading 50k rows because IEEE's V-columns are
+non-stationary and the screen slice is time-contiguous by construction — the
+temporal ops require it. So on the dataset that matters, the item's stated
+mechanism (near-unique group keys) is not what produces the discrepancy at all.
+That mechanism is real only on the oracle, where the planner builds deep
+composite keys the IEEE schema does not invite.
+
+**Priced:** screening costs 10.7 s per run at 50k, measured over 4029 recorded
+executions. At 120k it is about 2.4× the rows, so roughly +15 s on a 163 s run,
+**+9%** wall-clock. Nine percent of every run, forever, to recover 1.5% of one
+rejection category on the oracle (mostly keys the loop should not spend fits
+on) and a net one candidate in 881 on IEEE.
+
+**Decision: leave `execute_sample_rows` at 50k.** Item 5 is closed as measured
+and not worth fixing, rather than as done. If the screen size is ever raised it
+should be for a different reason, and this measurement should be redone,
+because the numbers above are for the oracle and the ratio 50k/120k.
+
 ## How stable is a single run? It is not.
 
 Runs of 2026-08-06. This is the most consequential measurement in this file and
@@ -665,9 +738,16 @@ independent review agent.
 
 ## High
 
-5. **[review] Screening runs on 50k rows, evaluation on 150k.** A group key
-   that looks near-unique in a 50k slice is not near-unique in 150k. This is a
-   testable cause of the 13 `CONSTANT` rejections and the zero-acceptance run.
+5. ~~**[review] Screening runs on 50k rows, evaluation on 150k.**~~ **Measured;
+   not worth fixing.** The discrepancy is real and negligible: 1.53% of
+   `CONSTANT` rejections on the oracle (7 of 457, mostly near-unique composite
+   keys that are waste anyway) and a *net* 1 candidate in 881 on IEEE, where 5
+   rescues are offset by 4 features that pass the 50k screen and are degenerate
+   at full size. It cannot be the cause of a zero-acceptance run. A full-size
+   screen costs +9% wall-clock. On IEEE the mechanism is also not the one this
+   item named — the rescued features are `round_to(V…)` terms caught by
+   non-stationarity in a time-contiguous leading slice, not group keys.
+   `execute_sample_rows` stays at 50k. See Part 3.
 6. ~~**Fix the recovery metric.**~~ **Done, and it changed nothing.** Rank
    correlation with one-to-one bipartite matching is in `recovery_report`, and
    `[review]`'s warning about needing an assignment was right — three of four

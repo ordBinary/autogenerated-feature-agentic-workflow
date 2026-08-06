@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**45 entries: 34 git-backed, 11 recalled.** Entries are
+**46 entries: 34 git-backed, 12 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -766,6 +766,38 @@ prompted it, which is why this entry exists.
 test; string mode is still there and is used when no frame is passed.
 **Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
 that makes the change, plus `tests/test_recovery.py`
+
+## 2026-08-07 — Screening stays at 50k rows; item 5 measured and closed unfixed
+
+**Context:** Item 5 said screening on 50k while evaluating on 120k must be
+discarding good features, because a group key that looks near-unique in a slice
+is not near-unique in the whole frame, and named it a testable cause of the
+`CONSTANT` rejections and a zero-acceptance run.
+**Chose:** Measure before building. Every `CONSTANT`-rejected expression across
+27 recorded oracle seeds, recomputed at both row counts on its own seed's
+frame: 7 of 457 flip (1.53%), six of them near-unique composite keys that item
+8 already measured as waste. On IEEE, 881 freshly sampled proposals: 5 of 156
+rescued, but 4 pass the 50k screen and are degenerate at full size, so the net
+is one candidate in 881. Priced the fix at +9% wall-clock from 4029 recorded
+screening executions. **Left `execute_sample_rows` at 50k** and closed the item
+as measured-and-not-worth-fixing rather than done.
+**Rejected:** Two alternatives. (a) Raising the screen to the full frame, which
+is the fix the item implies — rejected on the ratio: 9% of every run forever
+against a net gain near zero, concentrated on the worst-ranked part of the
+search space. (b) A middle screen size, say 80k — rejected because it has the
+same cost shape and no measurement supports a specific value; picking one would
+be choosing a number because it feels moderate.
+**Trigger:** Measurement, again contradicting the item that prompted it. On
+IEEE the item's stated *mechanism* is also wrong: the rescued features are
+`round_to(V…)` terms, constant in the leading slice because IEEE's V-columns
+are non-stationary and the screen slice is time-contiguous by construction.
+Not group keys at all.
+**Reversible?:** One constant in `OrchestratorConfig`. The measurement is
+retained as `experiments/screen_rows_check.py` and
+`experiments/screen_rows_check_ieee.py` so it can be redone if the row counts
+or the dataset change.
+**Source:** conversation 2026-08-07, recalled — no artifact beyond the commit,
+plus the two scripts in `experiments/`
 
 ---
 
