@@ -267,7 +267,10 @@ to prevent.
 - **These rules were derived from two experiments** — the gate metric and the
   key prior. Both were single-agent, offline, cheap to replicate. They may not
   transfer to expensive or online experiments.
-- **DESIGN.md Part 3 still contains the sentence "Replication showed the arms
-  do not differ at all"**, which the same document retracts at line 243. It is
-  left as found rather than quietly corrected; a protocol document should not
-  edit the evidence it cites.
+- **The example in rule 4 was itself miscounted until 2026-08-07.** DESIGN.md
+  said "two wrong explanations" and then carried the third one — "the arms do
+  not differ" — as though it were the correct conclusion, five lines after
+  retracting it. The error survived the commit that fixed the analysis
+  (`b55641d`) and was found only when this file was written from it. A rule is
+  no protection if the record it points at is stale, so check the source rather
+  than the summary.

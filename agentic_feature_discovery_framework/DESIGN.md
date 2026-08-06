@@ -289,14 +289,28 @@ IEEE `+0.00794` and `+0.00568` were measured the same way and carry the same
 exposure, though the IEEE variance has not been measured yet. Treat every
 single-run figure in Part 3 as one sample, not as the system's performance.
 
-**Two wrong explanations were published on the way to this one**, and they are
-recorded because the failure mode is the point. Seed 0 alone gave +0.01081 on
-current code against +0.06203 pre-ops, and that was written up as the causal-ops
-commit costing discovery. The candidate composition then showed group keys, not
-op families, had shifted, and that was written up as key-sampling dilution.
-Both were mechanisms inferred from one seed. Replication showed the arms do not
-differ at all. The rule this earns: **do not write the explanation before
-running the measurement that discriminates it.**
+**Three wrong explanations were published on the way to this one**, and they
+are recorded because the failure mode is the point.
+
+1. Seed 0 alone gave +0.01081 on current code against +0.06203 pre-ops, and
+   that was written up as the causal-ops commit costing discovery.
+2. The candidate composition then showed group keys, not op families, had
+   shifted, and that was written up as key-sampling dilution.
+3. Replication then showed no difference between the arms, and *that* was
+   written up as "the arms do not differ".
+
+The first two were mechanisms inferred from one seed, and replication refuted
+them. The third needed no new data to refute: at +0.01010 against a design that
+resolves 0.0405, the observed difference is a quarter of the smallest one this
+design could see, so the arms are **unmeasured, not equal** — see the paragraph
+above, which states this correctly. The third error is the subtler one, and the
+easier one to repeat, because it looks like the cautious reading rather than
+the incautious one.
+
+The rule this earns: **do not write the explanation before running the
+measurement that discriminates it** — and a null is an explanation like any
+other, so it needs a design that could have seen the effect before its absence
+means anything.
 
 ## What the sampler actually does with group keys
 

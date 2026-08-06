@@ -13,17 +13,19 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**40 entries: 33 git-backed, 7 recalled.** Entries are
+**41 entries: 33 git-backed, 8 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. Exactly four came from the owner,
-all on 2026-08-06, all marked `owner instruction` in `Trigger:`: cutting the
+were caught by Claude rather than by review. **Six came from the owner**, all
+marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
-mean to the spread, stopping at UNRESOLVED without re-tuning, and leaving the
-LLM arm unrun. Do not read this file as a record of a directed project.
+mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
+arm unrun) and two on 2026-08-07 (moving the rules into the repository,
+correcting the refuted-explanation count). Do not read this file as a record of
+a directed project.
 
 ---
 
@@ -628,6 +630,30 @@ DESIGN.md on 2026-07-29.
 source of truth and would become machine-bound again.
 **Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
 that adds `PROTOCOL.md`.
+
+## 2026-08-07 — DESIGN.md's refuted-explanation count corrected from two to three
+
+**Context:** `b55641d` retracted "the arms do not differ" on 2026-08-06, but
+only in the analysis section. The Part 3 summary paragraph still said "two
+wrong explanations" and still carried the retracted sentence as its conclusion,
+five lines after the retraction. Writing `PROTOCOL.md` from that paragraph is
+what exposed it.
+**Chose:** Correct the count to three, list the three as an enumerated list,
+and state what distinguishes the third: the first two were refuted by
+replication, the third needed no new data — it was refuted by computing what
+the design could resolve. Noted in the text that the third is the subtler error
+because it looks like the cautious reading.
+**Rejected:** Two alternatives. (a) Leaving it as found, which is what was done
+one commit earlier on the grounds that a protocol document should not edit the
+evidence it cites — reversed on the owner's instruction, and the reasoning was
+weak anyway, since leaving a known error in place to protect the neutrality of
+a different file serves nobody. (b) Deleting the retracted sentence without
+raising the count, which would have hidden the third failure instead of
+recording it, in breach of protocol rule 2.
+**Trigger:** Owner instruction.
+**Reversible?:** Trivially, from git.
+**Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
+that makes the correction.
 
 ---
 
