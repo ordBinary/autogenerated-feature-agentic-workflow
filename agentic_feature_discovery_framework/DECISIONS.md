@@ -1,0 +1,639 @@
+# DECISIONS.md
+
+Why things are the way they are. `DESIGN.md` records what was measured and what
+is still open; `git log` records what changed. Neither records what was
+*considered and dropped*, and neither records decisions that were settled
+mid-session and never became a commit of their own. That is what this file is
+for. It is an additive layer: where DESIGN.md or a commit body already carries
+the reasoning, the entry points at it instead of restating it.
+
+> Entries marked `recalled` come from a conversation with no surviving
+> transcript. They are one participant's recollection, written after the fact,
+> and cannot be checked against any artifact. Treat them as weaker evidence
+> than the git-backed entries — if a recalled entry contradicts a commit, the
+> commit wins.
+
+**39 entries: 33 git-backed, 6 recalled.** Entries are
+chronological; recalled ones sit in the same sequence, flagged only by
+`Source:`.
+
+A note on attribution before you read. Almost every decision here was made by
+Claude working unattended, and most of the corrections to Claude's own work
+were caught by Claude rather than by review. Exactly four came from the owner,
+all on 2026-08-06, all marked `owner instruction` in `Trigger:`: cutting the
+sampling prior back after challenging its size, moving the endpoint from the
+mean to the spread, stopping at UNRESOLVED without re-tuning, and leaving the
+LLM arm unrun. Do not read this file as a record of a directed project.
+
+---
+
+## 2026-07-29 — Features are restricted expressions, not generated code
+
+**Context:** The loop needs to propose features an LLM can write and a machine
+can execute. The obvious approach is to let the planner emit Python.
+**Chose:** A typed expression language (`afd/dsl.py`). A feature is one
+expression, no imports, no assignment, no attribute access.
+**Rejected:** Generated Python, rejected because it makes target encoding
+expressible. With a DSL where no op accepts the target as an argument, target
+encoding is *unexpressible* rather than merely discouraged — the single most
+common way an automated loop fools itself is removed by construction rather
+than by a rule someone has to enforce.
+**Trigger:** Design reasoning, not measurement.
+**Reversible?:** No, in practice. The validator, compiler, planner, canonical
+dedup and the safety boundary all assume it. Reversing means rewriting
+`validate/`, `dsl.py` and both planners.
+**Source:** `dc9dcd0`
+
+## 2026-07-29 — One op registry, read by validator, compiler and planner alike
+
+**Context:** Three components need to agree on what operations exist.
+**Chose:** A single registry in `afd/dsl.py`. Adding an op is one entry there
+and nothing else.
+**Rejected:** not recorded. The commit states the choice and its benefit ("so
+the three cannot drift") but no alternative is named.
+**Trigger:** Design reasoning.
+**Reversible?:** Cheap to reverse but pointless; this is invariant 5.
+**Source:** `dc9dcd0`
+
+## 2026-07-29 — Acceptance is judged against a per-run noise band, not a fixed threshold
+
+**Context:** Something has to decide whether a measured gain is real.
+**Chose:** Score deliberately worthless features on the same folds each run,
+and use their spread as the bar.
+**Rejected:** A fixed threshold, rejected on measurement — on IEEE-CIS,
+reseeding moves AUC about as much as a mediocre feature does, so any constant
+bar is either permanently too loose or too tight depending on the dataset.
+**Trigger:** Measurement.
+**Reversible?:** Yes, but it would reintroduce the failure it was built for.
+Note the band has its own known weakness, DESIGN.md item 7: it is a quantile of
+8 points with no uncertainty of its own.
+**Source:** `dc9dcd0`
+
+## 2026-07-29 — The holdout guard is enforced in code, not by convention
+
+**Context:** The whole result rests on the holdout being scored once.
+**Chose:** `TemporalProtocol` counts uses and raises on the second.
+**Rejected:** Documenting the rule and trusting callers. Rejected because the
+component being protected against is the loop itself, which optimises against
+whatever it is scored on.
+**Trigger:** Design reasoning.
+**Reversible?:** Trivially, and it should not be. This is invariant 1.
+**Source:** `dc9dcd0`
+
+## 2026-07-29 — A control arm exists so the research claim stays falsifiable
+
+**Context:** "LLM planning discovers good features" is unfalsifiable on a
+generous dataset — 200 random features on IEEE-CIS will also find some.
+**Chose:** `TemplatePlanner`, type-correct random sampling with no LLM, as the
+arm the LLM must beat at equal evaluation budget.
+**Rejected:** Reporting LLM-arm results alone, which is what most published
+AutoFE work does and is precisely why it is hard to trust.
+**Trigger:** Design reasoning.
+**Reversible?:** No. Removing it removes the only defensible claim the
+framework can make.
+**Source:** `dc9dcd0`, and the module docstring of `afd/agents/planner.py`
+
+## 2026-07-29 — `bagging_fraction` below 1.0, `feature_fraction` pinned at 1.0
+
+**Context:** With both fractions at 1.0 plus `deterministic=True`, LightGBM
+became a pure function of its input: every seed returned a bit-identical fit,
+so nine pseudo-observations were treated as independent and snr was inflated
+2×. That produced a false accept.
+**Chose:** Re-enable row subsampling only.
+**Rejected:** Re-enabling both. Rejected because appending an inert column
+changes which columns each tree draws, so a worthless feature would move the
+metric and exact pairing would break. Which *rows* are drawn does not depend on
+column count, so row bagging restores seed variation with pairing intact.
+**Trigger:** Measurement — the bug was found by running the system, not reading
+it, and it was one of seven such defects.
+**Reversible?:** No. This is invariant 2 and reversing it silently corrupts
+every snr in the project.
+**Source:** `dc9dcd0`
+
+## 2026-07-29 — Memory defaults to an isolated store per run
+
+**Context:** Cross-run dedup is correct for a continuing programme and fatal
+for replicate runs, where the second run of a seed would reject everything the
+first tried.
+**Chose:** Isolated by default, `--memory-dir` to share deliberately.
+**Rejected:** Persisting memory across runs by default — one of the seven
+integration defects.
+**Trigger:** Measurement.
+**Reversible?:** Yes, per-run via the flag; that is the point.
+**Source:** `dc9dcd0`, CLAUDE.md invariant 7
+
+## 2026-07-29 — The original skeleton is kept under `legacy/`, not deleted
+
+**Context:** The rewrite replaced essentially everything.
+**Chose:** Preserve the skeleton in `legacy/`, marked "do not extend".
+**Rejected:** not recorded. In tension with the owner's later stated
+preference for cutting dead code rather than keeping it "just in case", and
+nothing records why this case was treated as an exception.
+**Trigger:** not recorded.
+**Reversible?:** Trivially — delete the directory.
+**Source:** `dc9dcd0`
+
+## 2026-07-29 — Four documents merged into one DESIGN.md
+
+**Context:** `workflow.md` and `architecture.md` described the loop in two
+vocabularies that did not map onto each other; `REVIEW.md` ran 469 lines for a
+project with one result.
+**Chose:** One file, 907 lines down to 200.
+**Rejected:** Keeping them separate. Rejected because overlapping documents
+drift, and the volume was out of proportion to the evidence behind it.
+**Trigger:** Owner's stated working style (prefer experiments over
+scaffolding), applied by Claude without being asked in this instance.
+**Reversible?:** Yes, but the merged history is in git only.
+**Source:** `0b4010a`
+
+## 2026-07-29 — Budget axes cut 7→4, critic rules 5→2
+
+**Context:** Surface area was growing faster than results.
+**Chose:** Remove `max_candidates`, `max_accepted`, `max_llm_calls`; remove the
+stall detector, the verdict summariser and the diversity rule; drop
+`TemplatePlanner.op_bias` and `bias_strength`.
+**Rejected:** Keeping them. Rejected on evidence: the three budget axes never
+stopped a run because `max_evaluations` always bound first, the stall detector
+duplicated `Budget.patience_iterations`, the summariser restated the report,
+and the diversity rule stayed silent on every run.
+**Trigger:** Measurement — each was checked against actual run behaviour rather
+than judged by reading.
+**Reversible?:** Yes, from git history.
+**Source:** `0b4010a`
+
+## 2026-07-29 — All 30 DSL ops kept, after a count refuted the estimate that half were redundant
+
+**Context:** The same simplification pass expected to cut the op set roughly in
+half.
+**Chose:** Keep all 30.
+**Rejected:** Cutting the op set — rejected by its own evidence. Counting op
+use across 306 recorded candidates showed every operation was exercised, from
+`day_offset` (37 uses) to `delta_prev_by` (3).
+**Trigger:** Measurement, and worth flagging as the earliest instance of the
+pattern that recurs throughout this file: a plausible plan was checked before
+being executed and turned out to be wrong.
+**Reversible?:** Yes.
+**Source:** `0b4010a`
+
+## 2026-07-29 — The holdout causality audit reuses `future_information_test`
+
+**Context:** The holdout needed a causality check. The framework already had a
+leakage detector applied everywhere *except* the holdout — the one number the
+reader is asked to trust.
+**Chose:** Reuse the existing detector.
+**Rejected:** Defining a second notion of causality specific to the holdout,
+"since two definitions eventually disagree". This is the one commit in the
+history that records an explicit rejection with its reason.
+**Trigger:** Design reasoning.
+**Reversible?:** Yes, and it should not be.
+**Source:** `0701827`
+
+## 2026-07-29 — Causal grouped operations added; `--ops causal` restricts to the deployable subset
+
+**Context:** Grouped aggregations used the whole frame including future rows —
+conventional on IEEE-CIS, but not something a live system can compute.
+**Chose:** Six expanding-window ops over a key's *earlier* rows, a `causal`
+flag on every Op (26 of 36 qualify), and a CLI switch.
+**Rejected:** Filling the first row of each key with a group statistic.
+Rejected because it puts the leak straight back; the first row of each key
+returns null instead. That is now invariant 8.
+**Trigger:** Design reasoning, verified by measurement — every causal op
+reports `max_frac_changed` 0.0000 against `mean_by`'s 0.9334.
+**Reversible?:** The ops could be removed, but `--ops causal` is the only
+configuration that produces a deployable number.
+**Source:** `7ce5260`
+
+## 2026-07-31 — Data paths derive from the package location, with `AFD_DATA_DIR` to override
+
+**Context:** `afd/data/ieee.py` resolved paths from a hardcoded `D:/` path, so
+the repository ran only on the machine it was written on.
+**Chose:** Derive from package location; environment variable to override for
+machines storing the 710 MB dataset outside the checkout.
+**Rejected:** A config file, or requiring the env var always. Rejected
+implicitly — the commit records the chosen mechanism and its verification (a
+clone to a separate directory) but names no alternative.
+**Trigger:** A defect.
+**Reversible?:** Yes, cheaply.
+**Source:** `2d17a4b`
+
+## 2026-07-31 — CLAUDE.md is the auto-loaded context file, holding the invariants
+
+**Context:** A new session had to re-derive the project's context from the code.
+**Chose:** One file loaded into every session: setup, run commands, state of
+play, recommended next step, and the invariants that were each a bug at some
+point.
+**Rejected:** not recorded.
+**Trigger:** Design reasoning.
+**Reversible?:** Yes, but it is the entry point every session depends on.
+**Source:** `2d17a4b`
+
+## 2026-07-31 — The IEEE-CIS data stays out of git
+
+**Context:** 710 MB of Kaggle competition data.
+**Chose:** Gitignore it; `scripts/fetch_data.py` pulls from a public mirror.
+**Rejected:** Committing it or using git-lfs. Rejected on licensing — "it is a
+Kaggle competition dataset and is not ours to redistribute" — not on size.
+**Trigger:** Design reasoning.
+**Reversible?:** Yes, and should not be.
+**Source:** `2d17a4b`
+
+## 2026-07-31 — The CSVs are deleted and the download skipped when the parquet exists
+
+**Context:** The CSVs are an intermediate step and ten times the size of the
+parquet the code actually reads.
+**Chose:** `fetch_data.py` becomes a no-op when the parquet is present; the
+CSVs are deleted. Working folder 826 MB → 75 MB.
+**Rejected:** Keeping the CSVs as a safety copy. Rejected because they are
+reproducible from the mirror.
+**Trigger:** Measurement (the size figures).
+**Reversible?:** Yes — re-run the fetch script.
+**Source:** `134406c`
+
+## 2026-08-05 — Every fit is scored on all metrics, from one set of fits
+
+**Context:** The question was whether precision at a review capacity should
+replace AUC as the accept gate. AUC integrates over thresholds no fraud team
+operates at.
+**Chose:** Score each fit on every metric; read the gate off one of them.
+**Rejected:** A second run per metric. Rejected because two runs differ by seed
+noise as well as by metric, so the comparison would not be paired — and model
+fits are the scarce resource.
+**Trigger:** Design reasoning.
+**Reversible?:** Yes, cheaply. The baseline cache stays valid when the gate
+metric changes, because the metric changes how a fit is read, not how it is
+made.
+**Source:** `9507ac2`
+
+## 2026-08-05 — The gate stays on AUC after the pre-registered condition failed
+
+**Context:** `experiments/gate_metric_check.py` pre-registered the losing
+condition before any number was seen: fails if the precision noise band does
+not separate planted features from null columns.
+**Chose:** Keep AUC; report precision at 0.5/1/2% beside it; keep
+`--metric precision` working but not default.
+**Rejected:** Switching the gate to precision@1pct. Rejected on the
+pre-registered measurement — precision is step-valued, null columns move
+precision@1pct by up to 0.021, more than any planted feature does, and the
+strongest planted feature drops from snr 15.65 on AUC to 3.12.
+**Trigger:** Measurement, against a condition written in advance.
+**Reversible?:** The flag exists, but DESIGN.md item 12 says no result should
+be quoted from it until one of three untried fixes passes the oracle.
+**Source:** `186e809`, `experiments/gate_metric_check.py`
+
+## 2026-08-05 — The `count_by` "helps ranking, not the queue" reading is retracted
+
+**Context:** The precision write-up claimed `count_by(combine(card_id,
+addr_id))` gains AUC and not precision, i.e. it helps ranking away from the
+review queue — exactly the exposure the metric change was built to find.
+**Chose:** Retract it. The effect is 27× smaller than the noise band at 1pct.
+**Rejected:** Keeping the inference. Rejected because "the measurement cannot
+resolve the feature at any capacity, and a measurement that cannot resolve an
+effect is not evidence about where the effect lives" — the same diagnosis that
+disqualified the gate disqualifies the inference drawn from it.
+**Trigger:** Self-review, no new measurement. The number had not changed; the
+reading of it had.
+**Reversible?:** Only by a measurement precise enough to resolve the effect.
+**Source:** `b7b46fd`
+
+## 2026-08-06 — Item 10 is declared blocked rather than run underpowered
+
+**Context:** Ten oracle runs put the between-seed sd at 0.0182 against a mean
+run gain of 0.0270. At 5 seeds per arm the planned LLM-vs-control design
+resolves 0.0405 — it cannot detect its own effect even if the LLM arm were
+perfect and the control found nothing.
+**Chose:** Block item 10.
+**Rejected:** Running it as specified. Rejected because "a null result that
+means nothing is worse than no result, because it reads like evidence".
+**Trigger:** Calculation from measurement.
+**Reversible?:** It was reversed, on 2026-08-06, when the variance was
+re-measured at n=26. See the last entries in this file.
+**Source:** `5fe0037`
+
+## 2026-08-06 — Pairing is rejected for item 10, on a measured correlation
+
+**Context:** `make_synthetic(n_rows, seed)` gives both arms the same data at
+the same seed, so item 10 is a paired design and should be costed as one.
+**Chose:** Cost it unpaired.
+**Rejected:** Pairing. Rejected on measurement: across seeds the arms correlate
+at **−0.48**, so the paired sd of the difference is *larger* than the unpaired
+and the paired design resolves 0.0488 rather than 0.0405. Pairing is worse than
+useless here.
+**Trigger:** Measurement. The same commit also retracts "the arms do not
+differ" as a null reported at a quarter of the resolvable effect — the document
+was making the inference it warns about one paragraph later.
+**Reversible?:** With n=5 that correlation is itself barely determined, so it
+is a bound on how much pairing could help, not a mechanism. A better estimate
+could reopen it.
+**Source:** `b55641d`
+
+## 2026-08-06 — Invariant 9 added: never quote a single run
+
+**Context:** Every number in DESIGN.md Part 3 was a single run quoted as a
+point estimate, and the variance measurement had just shown those draws span
+5–24×.
+**Chose:** Make it an invariant in CLAUDE.md.
+**Rejected:** not recorded.
+**Trigger:** Measurement. The framing is worth keeping: invariant 1 stops the
+loop fooling itself against validation folds; invariant 9 stops the same thing
+happening one level up, where nothing in the code can catch it.
+**Reversible?:** No reason to.
+**Source:** `473552c`
+
+## 2026-08-06 — Item 8's premise is corrected rather than quietly restated
+
+**Context:** Item 8 said "the sampler wastes budget on near-unique group keys",
+generalising from IEEE. Measured over 200 planner seeds on both datasets: no
+bare categorical column is near-unique anywhere, max c/n = 0.069.
+**Chose:** Record the premise as false in DESIGN.md, then build a two-sided
+prior — each side motivated by a defect measured on a *different* dataset. On
+the oracle 15% of proposed keys are near-unique and all are keys the sampler
+built; on IEEE only 1.4% are and the real waste is the reverse, uniform picking
+over 46 categoricals of which most are 3-level flags.
+**Rejected:** A leaf-only coverage prior penalising near-unique keys, which was
+the first design and which the measurement showed would be inert at the leaves
+and would miss the IEEE failure mode entirely.
+**Trigger:** Measurement, run before writing the fix.
+**Reversible?:** Yes — `--key-prior` is off by default.
+**Source:** `45738a2`
+
+## 2026-08-06 — The prior-off path must consume the rng identically
+
+**Context:** Adding a prior to the CAT branch of the generator risked changing
+the random draw sequence even when the prior was disabled, which would make
+every previously measured oracle number non-reproducible and destroy the
+control arm.
+**Chose:** Split `_gen` into a dispatcher plus `_gen_raw`, so the disabled path
+takes the pre-existing code path and draws in the same order. Verified against
+`HEAD~1`: identical proposals and identical generated frame.
+**Rejected:** Threading an `apply_prior: bool` parameter through the recursion.
+Rejected as harder to verify — a flag has to be correct at every call site,
+whereas a separate function is correct by construction.
+**Trigger:** Claude's own risk assessment, prompted by an advisor consult.
+**Reversible?:** Yes, but the verification would have to be redone.
+**Source:** conversation 2026-08-06/07, recalled — no artifact. The
+verification itself is recorded in `45738a2`; the design choice behind it is not.
+
+## 2026-08-06 — Key cardinality is counted exactly, on the full evaluation frame
+
+**Context:** The prior needs each candidate key's distinct-value count.
+Counting on a subsample would be much cheaper.
+**Chose:** Exact counts on the same frame the run evaluates on, memoised.
+**Rejected:** A 20k-row subsample. Rejected because `c/n` would be biased
+upward — card1's 8290/120k = 0.069 becomes roughly 0.18 on 20k — and the
+`(1 - c/n)` term would then penalise the very keys the prior is meant to find.
+That is DESIGN.md item 5's bug ("a key that looks near-unique in a 50k slice is
+not near-unique in 150k") reappearing *inside the fix for item 8*. A run
+proposes on the order of a hundred distinct keys, so exact counting is
+affordable.
+**Trigger:** Advisor consult, before any code was written.
+**Reversible?:** Yes, and should not be.
+**Source:** conversation 2026-08-06/07, recalled — no artifact. The reasoning
+survives in the `frame_key_cardinality` docstring in `afd/agents/planner.py`.
+
+## 2026-08-06 — Best-of-N weighted choice replaces rejection sampling with a reference scale
+
+**Context:** The first implementation drew keys and accepted each with
+probability `w/w_ref`, where `w_ref` was the best weight among bare categorical
+columns — about 15 lines including a helper whose only job was to justify the
+acceptance scale.
+**Chose:** Draw `_KEY_TRIES` keys from the unchanged generator and pick one
+with `rng.choices(drawn, weights=...)`. Same soft-prior semantics, no reference
+scale to defend.
+**Rejected:** The rejection-sampling version, dropped as unnecessary machinery
+around an arbitrary constant.
+**Trigger:** Owner instruction — the owner asked whether 139 lines was the
+minimal version of a sampling prior or whether a generator refactor had come
+along with it. It had, and part of it was avoidable.
+**Reversible?:** Yes, from git history of `27a0c7c`'s parent.
+**Source:** conversation 2026-08-06/07, recalled — no artifact.
+
+## 2026-08-06 — The pre-registered endpoint moves from the mean to the spread
+
+**Context:** The losing condition tested whether the prior raised the mean
+holdout delta. But item 8 exists to cut the between-seed variance that blocks
+item 10.
+**Chose:** Primary endpoint is the sd of the holdout delta, failing unless it
+falls by at least a third. The mean survives only as a veto — buying variance
+reduction by making every run mediocre is not progress.
+**Rejected:** The mean as primary. Rejected because a prior that lifts the mean
+and leaves sd at 0.0182 would pass and unblock nothing.
+**Trigger:** **Owner instruction.** Claude had written the mean endpoint and
+was ready to run it.
+**Reversible?:** No — reverting would reinstate a test that cannot answer the
+question.
+**Source:** `bc08a9a`, `experiments/key_prior_check.py`
+
+## 2026-08-06 — The one-shot rule is read as binding the experiment, not the code
+
+**Context:** Before the pre-registered run started, the weight function was
+found to be broken. The owner's instruction was "do not adjust the prior and
+re-run — one shot per pre-registration". Fixing it looked like it might violate
+that.
+**Chose:** Fix it, re-issue as v2, and record in DESIGN.md that v1 was
+falsified *analytically before its one shot was taken*, in those words.
+**Rejected:** Two alternatives. (a) Running v1 unchanged for four hours to
+produce a result about a function already known to be broken. (b) Stopping and
+reporting, which would have cost the night. The discriminator: the trigger was
+the *peak of the weight function*, computable with zero runs and zero data, so
+no outcome was consulted and the endpoint remained unmeasured.
+**Trigger:** Claude's judgment, taken to an advisor first because the owner was
+asleep and had given an explicit instruction that could be read either way.
+**Reversible?:** The reasoning is auditable in `27a0c7c`'s body; if the owner
+disagrees, the honest remedy is to discard the item 8 result entirely, not to
+re-run it.
+**Source:** conversation 2026-08-06/07, recalled — no artifact. The conclusion
+is in `27a0c7c`; the deliberation is not.
+
+## 2026-08-06 — The prior's decay term is replaced before the experiment runs
+
+**Context:** v1 was `log2(c) * (1 - c/n)`. Both terms are the right quantities
+— `(1 - c/n)` is exactly the non-null fraction of a causal expanding statistic
+— but it decays linearly while `log2(c)` grows, so the product peaks at
+**c/n = 0.098**. It rated a key grouping ten rows above `card_id`, and a key at
+c/n = 0.5 above `addr_id`: it promoted the waste it was written to suppress.
+**Chose:** v2, the shrinkage weight `m/(m+k)` with `m = n/c`, which decays like
+1/c.
+**Rejected:** Keeping `(1 - c/n)`; and a hard cardinality filter, rejected
+because it would bar whole neighbourhoods of the search space — the same
+failure the `_weight` cost comment already warns about, where a control arm
+structurally barred from the good neighbourhood rigs the comparison.
+**Trigger:** Calculation, confirmed by a diagnostic. The defect was catchable
+in thirty seconds by tabulating the weight across c/n, and was not — it
+surfaced in a diagnostic the pre-registration had filed under "cannot fail".
+`tests/test_key_prior.py` now makes that tabulation a gate.
+**Reversible?:** Yes, but the gate tests would fail.
+**Source:** `27a0c7c`
+
+## 2026-08-06 — A test asserting `card1` outranks `addr1` is deleted, not satisfied
+
+**Context:** A gate test was written requiring the prior to rank card1 (8290
+levels) above addr1 (266). Under v2 at k=10 it does not, because 8290 levels in
+120k rows is 14 rows each and an expanding statistic over ~7 earlier rows is
+thin.
+**Chose:** Delete the assertion. The prior may rank two entity keys either way;
+what it may not do is rate a 3-level flag above them.
+**Rejected:** Tuning k until card1 won, and keeping the assertion. Rejected as
+the IEEE-CIS answer key smuggled into a gate — CLAUDE.md's line between
+"aggregations over an entity key matter in fraud" (allowed) and "use card1"
+(not allowed, because IEEE-CIS solutions are public and hard-coding them turns
+discovery into recitation).
+**Trigger:** Claude's judgment, on re-reading its own test.
+**Reversible?:** It should not be. If the ranking costs the prior the
+experiment, that is a result.
+**Source:** `27a0c7c`
+
+## 2026-08-06 — `k = 10` is declared as a choice, not presented as inert
+
+**Context:** A comment claimed any k from 5 to 30 left the key ranking
+unchanged. The parametrised test falsified it.
+**Chose:** State plainly what is and is not k-sensitive. Across k=5..30 the two
+defects the prior exists to fix stay fixed; which *entity* key ranks top does
+change.
+**Rejected:** Leaving the "inconsequential constant" claim in place, and
+tuning k. Both rejected — an undeclared free parameter that happens to be 10 is
+a tuned parameter nobody is auditing.
+**Trigger:** Measurement, by a test written to check a claim Claude had made.
+**Reversible?:** k is a module constant; changing it needs the sensitivity
+re-measured and re-declared.
+**Source:** `27a0c7c`, `tests/test_key_prior.py`
+
+## 2026-08-06 — Seed count raised 16 → 26 after timing a run
+
+**Context:** n=16 was set assuming ~7 min per run, carried over from an IEEE
+timing. A synthetic run with distractors was then timed at 2:43.
+**Chose:** n=26 per arm, resolving an sd ratio of 0.60 at 80% power.
+**Rejected:** Staying at 16. Rejected because the wall-clock measurement freed
+budget that buys resolution.
+**Trigger:** Measurement — and specifically *not* an outcome. The amendment was
+recorded before any run of the experiment and before any holdout number from it
+was seen; the endpoint and the bar did not move.
+**Reversible?:** Not meaningfully; the runs are done.
+**Source:** `e860c7d`
+
+## 2026-08-06 — n = 26 rather than 30, for schedule margin
+
+**Context:** At 2:43 per run, n=30 across three arms was also affordable
+(~4 hours) and would have resolved a slightly smaller sd ratio.
+**Chose:** 26.
+**Rejected:** 30, rejected only to leave margin in an unattended overnight
+window of unknown length. No statistical reason.
+**Trigger:** Guess. This is the weakest-justified number in the item 8 work and
+is recorded here because nothing else records it.
+**Reversible?:** Only by re-running, which the one-shot rule forbids for this
+pre-registration.
+**Source:** conversation 2026-08-06/07, recalled — no artifact.
+
+## 2026-08-06 — The prediction is logged before the run, and the run happens anyway
+
+**Context:** The free proposal-level diagnostic predicted a holdout sd ratio of
+0.801 against a pass bar of 0.67 — i.e. it predicted the experiment would not
+pass. Four hours of runs would confirm a known answer.
+**Chose:** Log the prediction to `experiments/key_prior_prediction.txt` first,
+then run all arms.
+**Rejected:** Cancelling the run and reporting the prediction as the result.
+Rejected because r = 0.91 is *observational* across seeds and need not survive
+an intervention on the sampler — so the run tests that model as well as the
+prior, which is worth more than either alone. At 2:43 a run, the interventional
+answer was affordable.
+**Trigger:** Advisor consult raised cancelling; Claude decided against it.
+**Reversible?:** N/A — and the prediction proved close (0.801 predicted, 0.829
+observed), which is now the most valuable result of that session.
+**Source:** `e24eda7`
+
+## 2026-08-06 — A third arm is added, outside the pre-registered test
+
+**Context:** The pre-registered comparison runs both arms *with* decoy keys.
+But the seed count item 10 needs must come from the configuration item 10 will
+actually run — the plain oracle.
+**Chose:** Arm A, plain oracle, no prior and no decoys, explicitly marked as
+not part of the pre-registered test.
+**Rejected:** Reusing the 0.01819 figure from DESIGN.md. Rejected because it is
+an n=5 estimate whose own CI is 0.60×–2.87×, too loose to size an experiment
+with. Also rejected: deriving item 10's seed count from arm B, whose extra
+decoy columns change the dataset.
+**Trigger:** Claude's judgment, to answer the owner's actual question rather
+than only the pre-registered one.
+**Reversible?:** N/A. It produced +0.03622 ± 0.01562 at n=26.
+**Source:** `e24eda7`, `2acd6de`
+
+## 2026-08-06 — Item 8 is reported UNRESOLVED and not re-tuned
+
+**Context:** sd ratio 0.829 against a pre-registered bar of 0.67, p = 0.18. The
+design resolves 0.60, so the observation is neither a pass nor a refutation.
+**Chose:** Report "unresolved" as a third outcome, record it in DESIGN.md, and
+stop.
+**Rejected:** Adjusting the prior and re-running — which was tempting, because
+the mechanism was by then well understood and a fix was visible. Rejected on
+the owner's instruction and on the pre-registration, which had already said in
+advance that unresolved must be reported as unresolved, not as failure and not
+as success.
+**Trigger:** **Owner instruction**, reinforcing a rule written in advance.
+**Reversible?:** A new pre-registration would be needed for any further
+attempt; this one is spent.
+**Source:** `2acd6de`
+
+## 2026-08-06 — Item 10 stays unrun even though the same session unblocked it
+
+**Context:** Arm A put the oracle at +0.03622 ± 0.01562 over 26 seeds, which
+makes item 10 costable at 23 seeds per arm — the block that had stood since
+`5fe0037` was gone. The machinery to start it was `pip install anthropic` and
+an API key away.
+**Chose:** Do not install the SDK, do not run the LLM arm. Report the seed
+count and stop.
+**Rejected:** Starting item 10 the same night on the grounds that it was now
+unblocked and the budget existed. Rejected because the owner had ruled it out
+in advance, and because item 10 needs its own pre-registration written before
+any run — the same rule that governed item 8.
+**Trigger:** **Owner instruction**, given before the result that would
+otherwise have justified proceeding.
+**Reversible?:** Yes, and it is the recommended next step in CLAUDE.md. It
+needs the SDK, a key, and a pre-registration first.
+**Source:** `2acd6de`, CLAUDE.md "state of play"
+
+## 2026-08-06 — `--key-prior` stays in the code after the unresolved result
+
+**Context:** The prior did not pass. Leaving unused machinery in the codebase
+runs against the owner's stated preference for cutting dead code.
+**Chose:** Keep it, off by default, documented as unresolved.
+**Rejected:** Removing it. The reasoning at the time was that deleting it also
+deletes the apparatus behind a recorded negative result, making that result
+uncheckable — but this was never written down in the commit, and it is a
+judgment the owner may disagree with.
+**Trigger:** Claude's judgment.
+**Reversible?:** Trivially. Deleting `--key-prior`, `key_prior_weight`,
+`frame_key_cardinality` and `tests/test_key_prior.py` would remove it; the
+DESIGN.md write-up would then reference code that no longer exists.
+**Source:** conversation 2026-08-06/07, recalled — no artifact.
+
+---
+
+## Known gaps in this log
+
+Things known to be missing that could not be recovered.
+
+- **No surviving transcript for the 2026-07-29, 07-31, 08-05 or 08-06
+  sessions.** Rejected alternatives for nearly every pre-08-05 decision are
+  unrecoverable; those entries carry `not recorded` and that is the honest
+  state, not an oversight in writing this file.
+- **Why LightGBM, why polars, why IEEE-CIS.** Three foundational choices that
+  shape everything downstream. No commit, document or docstring records that
+  any alternative was considered.
+- **The two wrong explanations published on 2026-08-06** — "the causal-ops
+  commit cost discovery" and "key-sampling dilution" — are recorded in
+  DESIGN.md as having happened and having been refuted. What is gone is the
+  reasoning that made each convincing at the time, which is exactly the
+  reasoning worth having, since the failure mode was reasoning ahead of data.
+- **Per-run artifacts behind the early numbers.** `runs/` and the memory stores
+  are gitignored, so the reports behind the 07-29 and 08-05 figures no longer
+  exist. Only the summaries in DESIGN.md remain.
+- **Alternatives weighed when precision-at-capacity was proposed.** Three
+  candidate fixes appear later as DESIGN.md item 12 (average precision over a
+  range, more seeds for the precision reading only, an expected-cost function),
+  but as future work — nothing records whether they were considered and dropped
+  at the time or simply not thought of.
+- **The boundary of "direction-changing".** This file records decisions Claude
+  judged significant. Decisions judged routine were never written down and are
+  now indistinguishable from decisions never made.
+- **Entry-level dating is coarse.** Git dates are used throughout. The
+  2026-08-06 session ran past midnight into 08-07, so recalled entries labelled
+  08-06 may have been decided on 08-07.
