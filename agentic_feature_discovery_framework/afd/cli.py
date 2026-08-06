@@ -226,8 +226,11 @@ def main(argv: list[str] | None = None) -> int:
     if ground_truth is not None:
         from .data.synthetic import recovery_report
 
+        # Pass the frame so matching is by value, not by string. Without it
+        # the report under-credits: a planted mechanism found under a
+        # different expression scores as a miss. DESIGN.md item 6.
         summary["recovery"] = recovery_report(
-            [c.expr for c in report.accepted], ground_truth
+            [c.expr for c in report.accepted], ground_truth, frame=frame, spec=spec
         )
 
     print(json.dumps(summary, indent=2, default=str))

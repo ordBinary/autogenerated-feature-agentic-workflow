@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**44 entries: 34 git-backed, 10 recalled.** Entries are
+**45 entries: 34 git-backed, 11 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -735,6 +735,37 @@ act on it.
 **Reversible?:** Trivially — delete the script and one paragraph of
 PROTOCOL.md section 6.
 **Source:** `scripts/check_decisions.py`, and PROTOCOL.md section 6
+
+## 2026-08-07 — Recovery matching moves to rank correlation; the reason for doing it was false
+
+**Context:** DESIGN.md item 6 said the recovery metric was broken: it compared
+canonical strings, so a planted mechanism found under a different expression
+scored as a miss. The evidence given was a run that accepted
+`mean_by(TransactionAmt, card_id)`, described as "the same card-aggregate
+mechanism" as the planted `ratio_to_mean_by(TransactionAmt, card_id)`.
+**Chose:** Build the fix — materialise both sides, pair by absolute Spearman
+rank correlation, assign one-to-one with
+`scipy.optimize.linear_sum_assignment` — then **measure it against the four
+recorded oracle runs before writing it up**. It changes none of them. The stated
+reason for the item is also false: the two expressions rank the rows at
+|rho| = 0.001, sharing a group key and nothing else. Kept anyway, because the
+fragility is real (`zscore_by` sits at |rho| = 0.994 against the planted ratio
+and string matching calls it a miss), and closed as a correctness improvement
+with **no measured effect** rather than as recovered credit.
+**Rejected:** Four alternatives. (a) Shipping it with the write-up the item
+implied — rejected because the four-run comparison had not been run, and that
+is protocol rule 4, the rule this project has now broken four times. (b) Greedy
+per-feature matching, rejected on `[review]`'s warning and confirmed: three of
+the four planted features are `card_id` aggregates, so one discovery can claim
+two. (c) Signed rather than absolute correlation, rejected because `sub(0, x)`
+carries the same information as `x` and a tree cannot tell them apart. (d)
+Deleting the string mode, rejected so the function still works with no frame.
+**Trigger:** Measurement — and the measurement contradicted the item that
+prompted it, which is why this entry exists.
+**Reversible?:** Yes. `_MATCH_RHO` is a declared constant with a sensitivity
+test; string mode is still there and is used when no frame is passed.
+**Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
+that makes the change, plus `tests/test_recovery.py`
 
 ---
 

@@ -339,16 +339,100 @@ def make_synthetic(
     return frame, spec, ground_truth
 
 
+# A matched pair must rank the rows this similarly before it counts as "the
+# same feature found under a different expression". Declared, not tuned: 0.9 is
+# "ranks the rows nearly the same", and `tests/test_recovery.py` measures which
+# conclusions move across 0.8/0.9/0.95 so the choice is auditable. Sensitivity
+# is reported in DESIGN.md rather than hidden in this constant.
+_MATCH_RHO = 0.9
+
+# Below this many rows where both columns are non-null, a correlation is not
+# worth reading. Causal ops return null for the first row of each key
+# (invariant 8), so overlap is never the full frame.
+_MIN_OVERLAP = 100
+
+
+def _rank_correlation(a: np.ndarray, b: np.ndarray) -> float:
+    """|Spearman rho| over rows where both columns are present.
+
+    Absolute, because a feature and its negation carry the same information --
+    `sub(x, mean)` and `sub(mean, x)` are the same discovery, and a tree model
+    cannot tell them apart. Sign here would score a correct find as a miss.
+    """
+    from scipy import stats
+
+    mask = np.isfinite(a) & np.isfinite(b)
+    if int(mask.sum()) < _MIN_OVERLAP:
+        return 0.0
+    x, y = a[mask], b[mask]
+    # A constant column has no ranking, so it correlates with nothing.
+    if np.all(x == x[0]) or np.all(y == y[0]):
+        return 0.0
+    rho = stats.spearmanr(x, y).statistic
+    return 0.0 if not np.isfinite(rho) else abs(float(rho))
+
+
+def _materialise(
+    exprs: list[str], frame: pl.DataFrame, spec: DatasetSpec
+) -> dict[str, np.ndarray | None]:
+    """Compute each expression against the frame. None if it will not compile."""
+    columns = set(frame.columns)
+    out: dict[str, np.ndarray | None] = {}
+    for expr in exprs:
+        if expr in out:
+            continue
+        try:
+            series = frame.select(
+                compile_expr(expr, columns, spec.time_col).alias("__f")
+            )["__f"]
+            out[expr] = series.cast(pl.Float64).to_numpy()
+        except Exception:
+            out[expr] = None
+    return out
+
+
 def recovery_report(
-    accepted_exprs: list[str], ground_truth: list[GroundTruthFeature]
+    accepted_exprs: list[str],
+    ground_truth: list[GroundTruthFeature],
+    frame: pl.DataFrame | None = None,
+    spec: DatasetSpec | None = None,
+    match_rho: float = _MATCH_RHO,
 ) -> dict:
     """Score a discovery run's accepted expressions against the answer key.
 
-    Matching is done on `afd.dsl.canonicalize(expr)`, not the raw string, so
-    that formatting differences (`a/b` vs `div(a,b)`, reordered commutative
-    args, extra parens) do not count as a miss -- the whole point of
-    canonicalisation (afd/dsl.py) is that two expressions computing the same
-    thing are the same feature.
+    Two matching modes, and the difference is DESIGN.md item 6.
+
+    **By value (used when `frame` and `spec` are given).** Each accepted and
+    each planted expression is materialised, and pairs are scored by absolute
+    Spearman rank correlation. This is the honest test: the question is whether
+    the loop found the planted *mechanism*, not whether it wrote it the same
+    way. String matching answers the second and reports the first.
+
+    That the string metric is fragile is easy to show: `zscore_by(amt, card)`
+    ranks the rows at |rho| = 0.994 against the planted
+    `ratio_to_mean_by(amt, card)` -- the same discovery -- and string matching
+    scores it a miss.
+
+    What this fix does NOT do is change any number already in DESIGN.md. Both
+    modes were run over four recorded oracle runs and agreed on every one.
+    DESIGN.md used to say the metric under-credited because a run accepted
+    `mean_by(TransactionAmt, card_id)`, "the same card-aggregate mechanism" as
+    the planted ratio. Measured, those two rank the rows at **|rho| = 0.001**.
+    They share a group key and nothing else: one is a card's typical spend
+    level and is constant within the card, the other is this charge's deviation
+    from that level. The old claim was a mechanism asserted from a shared
+    substring, and it was wrong.
+
+    Pairing is **one-to-one, by maximum-weight bipartite matching**, not greedy
+    per-feature best match. The planted features correlate with each other:
+    three of the four on this oracle are functions of `card_id` aggregates, so
+    one accepted column can score above the bar against several of them.
+    Greedy matching lets a single discovery claim two planted features and
+    inflates recall. `scipy.optimize.linear_sum_assignment` forbids that.
+
+    **By canonical string (the fallback, when no frame is given).** Kept so the
+    function still works without data, and so old callers do not break, but it
+    under-credits and the returned `match_mode` says which was used.
 
     Returns a dict with:
         precision: found / n_accepted (0.0 if nothing was accepted)
@@ -375,28 +459,88 @@ def recovery_report(
     gt_by_canon: dict[str, GroundTruthFeature] = {}
     for gt in ground_truth:
         gt_by_canon[_safe_canon(gt.expr)] = gt
+    planted = list(gt_by_canon.values())
 
-    found: set[str] = set()
-    false_discoveries: list[str] = []
-    for expr in accepted_exprs:
-        c = _safe_canon(expr)
-        if c in gt_by_canon:
-            found.add(c)
-        else:
-            false_discoveries.append(expr)
-
-    n_planted = len(gt_by_canon)
+    n_planted = len(planted)
     n_accepted = len(accepted_exprs)
-    n_found = len(found)
-    missed = [gt.expr for c, gt in gt_by_canon.items() if c not in found]
+
+    if frame is not None and spec is not None:
+        pairs = _match_by_value(accepted_exprs, planted, frame, spec, match_rho)
+        match_mode = "rank_correlation"
+    else:
+        pairs = _match_by_canonical(accepted_exprs, planted, _safe_canon)
+        match_mode = "canonical_string"
+
+    matched_accepted = {a for a, _, _ in pairs}
+    matched_planted = {p for _, p, _ in pairs}
+    n_found = len(pairs)
 
     return {
+        "match_mode": match_mode,
+        "match_rho": match_rho if match_mode == "rank_correlation" else None,
         "precision": (n_found / n_accepted) if n_accepted else 0.0,
         "recall": (n_found / n_planted) if n_planted else 0.0,
         "n_planted": n_planted,
         "n_accepted": n_accepted,
         "n_found": n_found,
-        "found": sorted(found),
-        "missed": missed,
-        "false_discoveries": false_discoveries,
+        # Each match names both sides and the evidence for it, so a reader can
+        # disagree with the threshold without re-running anything.
+        "matches": [
+            {"accepted": a, "planted": p, "rho": round(r, 4)}
+            for a, p, r in sorted(pairs, key=lambda t: -t[2])
+        ],
+        "found": sorted(matched_accepted),
+        "missed": [gt.expr for gt in planted if gt.expr not in matched_planted],
+        "false_discoveries": [
+            e for e in accepted_exprs if e not in matched_accepted
+        ],
     }
+
+
+def _match_by_canonical(
+    accepted_exprs: list[str],
+    planted: list[GroundTruthFeature],
+    safe_canon,
+) -> list[tuple[str, str, float]]:
+    """Exact canonical-form matching. The old behaviour, kept as a fallback."""
+    by_canon = {safe_canon(gt.expr): gt.expr for gt in planted}
+    seen: set[str] = set()
+    pairs = []
+    for expr in accepted_exprs:
+        c = safe_canon(expr)
+        if c in by_canon and by_canon[c] not in seen:
+            seen.add(by_canon[c])
+            pairs.append((expr, by_canon[c], 1.0))
+    return pairs
+
+
+def _match_by_value(
+    accepted_exprs: list[str],
+    planted: list[GroundTruthFeature],
+    frame: pl.DataFrame,
+    spec: DatasetSpec,
+    match_rho: float,
+) -> list[tuple[str, str, float]]:
+    """One-to-one matching on |Spearman rho| between materialised columns."""
+    from scipy.optimize import linear_sum_assignment
+
+    acc_cols = _materialise(accepted_exprs, frame, spec)
+    gt_cols = _materialise([gt.expr for gt in planted], frame, spec)
+    acc = [e for e in acc_cols if acc_cols[e] is not None]
+    gts = [gt.expr for gt in planted if gt_cols.get(gt.expr) is not None]
+    if not acc or not gts:
+        return []
+
+    rho = np.zeros((len(acc), len(gts)))
+    for i, a in enumerate(acc):
+        for j, g in enumerate(gts):
+            rho[i, j] = _rank_correlation(acc_cols[a], gt_cols[g])
+
+    # Maximise total correlation over one-to-one assignments, then keep only
+    # the pairs that clear the bar. Thresholding after assignment rather than
+    # before is deliberate: it stops a strong pair being broken up to satisfy
+    # a weak one.
+    rows, cols = linear_sum_assignment(-rho)
+    return [
+        (acc[i], gts[j], rho[i, j]) for i, j in zip(rows, cols) if rho[i, j] >= match_rho
+    ]

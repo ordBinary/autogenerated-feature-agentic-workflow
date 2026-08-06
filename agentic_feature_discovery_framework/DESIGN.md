@@ -217,12 +217,72 @@ by hand, found here without being told about it.
 Causal runs are slower (876 s vs 546 s): expanding window statistics cost more
 than a single grouped aggregate.
 
-**Recovery on the oracle** reported precision 0.12 / recall 0.25, which
-under-credits again: the loop accepted `mean_by(TransactionAmt, card_id)`
-(+0.0349), the same card-aggregate mechanism as the planted
-`ratio_to_mean_by(...)`. The string-matching metric remains broken — see Part 4
-item 6. The +0.0449 holdout gain is the better evidence that real signal was
-found.
+**Recovery on the oracle** reported precision 0.12 / recall 0.25. This was
+written up as the metric under-crediting, on the grounds that the loop had
+accepted `mean_by(TransactionAmt, card_id)` (+0.0349), "the same card-aggregate
+mechanism" as the planted `ratio_to_mean_by(...)`.
+
+**That was wrong, and it is corrected below.** Measured on the frame, those two
+expressions rank the rows at **|rho| = 0.001**. They share a group key and
+nothing else: `mean_by` is the card's typical spend level and is constant
+within a card, `ratio_to_mean_by` is this charge's deviation from that level.
+The 0.12 / 0.25 was about right. See "Was the recovery metric under-crediting?"
+below. The +0.0449 holdout gain remains the better evidence that real signal
+was found.
+
+## Was the recovery metric under-crediting? No. It was fragile, not wrong.
+
+Item 6 said the recovery metric was broken because it compared canonical
+strings, so a planted mechanism found under a different expression scored as a
+miss. The fix is built: `recovery_report` now materialises both sides and pairs
+them by absolute Spearman rank correlation, one-to-one via
+`scipy.optimize.linear_sum_assignment`. The assignment matters because three of
+the four planted features are functions of `card_id` aggregates and correlate
+with each other, so greedy matching would let one discovery claim two planted
+features.
+
+**The premise was half right.** The string metric is genuinely fragile:
+`zscore_by(TransactionAmt, card_id)` ranks the rows at |rho| = 0.994 against
+the planted `ratio_to_mean_by(TransactionAmt, card_id)` — the same discovery,
+scored as a miss by string matching.
+
+**But it was not costing anything on the actual runs.** Both modes were run
+over four recorded oracle runs:
+
+| Run | accepted | string P/R | value P/R |
+|---|---:|---:|---:|
+| `f00cd4a4` | 9 | 0.22 / 0.50 | 0.22 / 0.50 |
+| `9c771b6b` | 9 | 0.11 / 0.25 | 0.11 / 0.25 |
+| `bb01cce1` | 4 | 0.00 / 0.00 | 0.00 / 0.00 |
+| `82bd85e5` | 7 | 0.29 / 0.50 | 0.29 / 0.50 |
+
+Identical, on every run. Five planted features found either way. **No number
+in this file changes.** The near-miss the fix is built for did not occur in any
+recorded run.
+
+**And the reason given for the item was itself false.** The claim was that
+`mean_by(TransactionAmt, card_id)` is "the same card-aggregate mechanism" as
+`ratio_to_mean_by(TransactionAmt, card_id)`. Measured: **|rho| = 0.001**. They
+share a group key and nothing else. One is constant within a card; the other
+varies within it, and that variation is the entire signal. The mechanism was
+inferred from a shared substring and never checked.
+
+That makes four wrong explanations in this file's history, not three, and this
+one is the same failure as the other three: **a mechanism asserted from
+something that looked like evidence, published before the measurement that
+discriminates it.** Here the tell was easy to miss because the two expressions
+really do share a group key, and the group key really is what drives run
+outcomes (r = 0.91). The claim was adjacent to a true thing.
+
+The fix is kept. It is correct, it is tested against both failure modes, and
+it costs nothing at run time. But it fixed a metric that was reporting
+accurately, so **item 6 is closed as a correctness improvement with no measured
+effect** — not as the recovery of lost credit that it was written up to be.
+
+The match threshold is a declared constant, `_MATCH_RHO = 0.9`.
+`tests/test_recovery.py` pins the two anchors — an exact expression and a pure
+noise column — across 0.8/0.9/0.95, so if the threshold ever starts deciding
+those, it has become a tuned parameter and must be defended as one.
 
 ## How stable is a single run? It is not.
 
@@ -608,9 +668,14 @@ independent review agent.
 5. **[review] Screening runs on 50k rows, evaluation on 150k.** A group key
    that looks near-unique in a 50k slice is not near-unique in 150k. This is a
    testable cause of the 13 `CONSTANT` rejections and the zero-acceptance run.
-6. **Fix the recovery metric.** Compare materialised columns by rank
-   correlation, not canonical strings. **[review]** warns this needs bipartite
-   matching, since planted features correlate with each other.
+6. ~~**Fix the recovery metric.**~~ **Done, and it changed nothing.** Rank
+   correlation with one-to-one bipartite matching is in `recovery_report`, and
+   `[review]`'s warning about needing an assignment was right — three of four
+   planted features correlate with each other. But re-scoring four recorded
+   oracle runs gives results identical to string matching, and the reason this
+   item was raised — that `mean_by` was the same mechanism as
+   `ratio_to_mean_by` — is false at |rho| = 0.001. Kept as a correctness
+   improvement with no measured effect. See Part 3.
 
 ## Medium
 
