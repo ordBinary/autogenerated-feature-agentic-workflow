@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**47 entries: 34 git-backed, 13 recalled.** Entries are
+**49 entries: 35 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -828,6 +828,43 @@ and a held-out configuration.
 estimator was not touched, so there is nothing to revert.
 **Source:** conversation 2026-08-07, recalled — no artifact beyond the commit,
 plus `experiments/noise_band_check.py` and its JSON output
+
+## 2026-08-07 — Item 13's pre-registered rule returns KEEP, and the rule was the defect
+
+**Context:** Item 7 showed `mean + 3 sd` cuts the noise band's false-accept rate
+from 14.6% to 2.0% at identical cost, on oracle numbers that had already been
+read. Item 13 was created to decide the estimator on held-out data instead.
+**Chose:** Pre-register at `e7a8092` before any number existed — constraint
+first (every planted feature survives a bar at the 97.5th percentile of its own
+bootstrap distribution, on every held-out oracle seed), then lowest IEEE
+false-accept rate among survivors, ties to the incumbent. Ran once. Verdict:
+**KEEP `quantile_0.95`**, because no candidate satisfied the constraint,
+the incumbent included. Recorded and not re-run.
+**Rejected:** Re-running with a looser constraint, which is what the result
+invites and what the pre-registration explicitly forbade ("a badly specified
+rule stands as a finding about the rule"). Also rejected: reporting this as
+"the current estimator wins", which is what the verdict string says and is not
+what happened — the incumbent failed the same constraint as everything else,
+and only survived by being the default.
+**Trigger:** Measurement, under a rule fixed in advance.
+**Reversible?:** Nothing changed, so nothing to revert. Item 14 carries the
+corrected rule: constrain relative to the incumbent, and report recall cost
+beside false-accept gain rather than as a gate.
+**Source:** `e7a8092` (pre-registration), `experiments/band_estimator_check.py`
+
+## 2026-08-07 — Section heading dropped from DESIGN.md and restored
+
+**Context:** The item 7 write-up replaced the "How stable is a single run?"
+heading and did not re-add it, so that section ran on from item 7's text for
+two commits.
+**Chose:** Restore it in the next commit that touched the file.
+**Rejected:** Silently fixing it. Recorded because it is the second time in two
+days that an edit to DESIGN.md damaged a neighbouring passage — the first was
+the retracted "arms do not differ" sentence surviving `b55641d` — and twice is
+a pattern worth a check rather than a resolution to be careful.
+**Trigger:** Noticed while editing, not by any check.
+**Reversible?:** N/A.
+**Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
 
 ---
 

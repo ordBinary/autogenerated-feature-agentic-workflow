@@ -416,6 +416,79 @@ That trade-off is item 7's successor and needs its own pre-registration on a
 configuration whose numbers have not been read — IEEE, or an oracle seed held
 back for the purpose.
 
+## Which noise-band estimator? The gate stays, and the rule that decided it was broken.
+
+Item 13, pre-registered in `experiments/band_estimator_check.py` and committed
+at `e7a8092` before any number existed. Constraint first: every planted feature
+must survive a bar at the 97.5th percentile of its own bootstrap distribution,
+on every held-out oracle seed. Then, among survivors, the lowest IEEE
+false-accept rate wins. Ties to the incumbent.
+
+**Verdict: KEEP `quantile_0.95`. No candidate satisfied the constraint —
+including the incumbent.**
+
+### The false-accept ranking replicated cleanly
+
+This part worked. IEEE-CIS had never been measured for this question, and it
+reproduces the oracle almost exactly:
+
+| Estimator | IEEE false-accept | Oracle (item 7) |
+|---|---:|---:|
+| quantile 0.95 (current) | 0.146 | 0.146 |
+| max | 0.122 | 0.118 |
+| mean + 2 sd | 0.082 | 0.072 |
+| mean + 3 sd | **0.031** | 0.020 |
+
+So "the current bar admits about one worthless feature in seven" now holds on
+two datasets, and `mean + 3 sd` really would cut it to about one in thirty. The
+estimator comparison is solid. What failed was the rule for choosing between
+them.
+
+### The constraint was unsatisfiable, and that is the finding
+
+| Oracle seed | Weakest planted delta | Current bar @p97.5 | Planted lost |
+|---|---:|---:|---:|
+| 1 | 0.003104 | 0.002492 | 0 |
+| **2** | **0.000938** | **0.002750** | **1** |
+| 3 | 0.001643 | 0.001582 | 0 |
+
+On seed 2 the weakest planted feature — `count_by(combine(card_id, addr_id))`,
+the same one every time — sits at 0.000938, *below the current bar's average*,
+never mind its 97.5th percentile. **The gate as it stands rejects a genuine
+planted feature on that seed.** A constraint requiring all four planted
+features to survive therefore cannot be met by anything, and it eliminated the
+status quo along with every alternative.
+
+**The rule was badly specified, and I specified it.** The error is simple and
+worth naming: an *absolute* constraint, written without first checking whether
+the incumbent satisfies it. A constraint the status quo fails cannot select
+among alternatives — it returns "none of the above" and looks like a decision.
+The pre-registration said a badly specified rule stands as a finding about the
+rule, so it stands, and nothing was re-run with a looser constraint.
+
+### What this exposes, which is worth more than the estimator question
+
+**The gate's recall is limited, and had never been measured.**
+`count_by(combine(card_id, addr_id))` is planted with a real effect, and its
+delta swings 0.000938 / 0.001643 / 0.003104 across three seeds against a bar
+averaging 0.0012–0.0025. Whether the loop can find it is close to a coin flip
+decided by the calibration draw. Every recall figure in this file is
+conditional on that, and none of them said so.
+
+That reframes the estimator question rather than answering it. Moving to
+`mean + 3 sd` would cut false accepts from 15% to 3% *and* make this feature
+unfindable on all three seeds. The trade is not "cleaner gate, small cost" — at
+this effect size the gate is already the binding constraint on discovery, and
+tightening it swaps a real feature for a lower junk rate.
+
+**Item 13 closed as a negative result.** Successor is item 14, which must fix
+the rule rather than the estimator: constrain *relative to the incumbent* — no
+candidate may lose more planted features than `quantile_0.95` does — and report
+the recall cost beside the false-accept gain instead of treating recall as a
+pass/fail gate. Its own pre-registration required.
+
+## How stable is a single run? It is not.
+
 Runs of 2026-08-06. This is the most consequential measurement in this file and
 it invalidates the way every other number here is reported.
 
@@ -825,15 +898,25 @@ independent review agent.
    `noise_band_ci` is now reported beside the band. No oracle accept flips. See
    Part 3.
 
-13. **Choose a noise-band estimator, on a held-out configuration.** Follows
-    from item 7 and is the part that was deliberately not done there.
-    `mean + 3 sd` takes the false-accept rate from 14.6% to 2.0% at the same
-    cost and the same CV, but the numbers behind that were measured on the
-    oracle and have been read, so adopting it now would be selection against
-    the oracle. It also has a real cost: it would make the weakest planted
-    feature marginal. Needs a pre-registration, a losing condition, and a
-    configuration whose numbers nobody has looked at. Raising `n_null` is the
-    alternative and is priced: CV 0.15 needs n_null = 15, CV 0.10 needs 41.
+13. ~~**Choose a noise-band estimator, on a held-out configuration.**~~
+    **Done; negative.** Pre-registered at `e7a8092`, run once. The rule
+    returned KEEP `quantile_0.95` because *no* candidate satisfied the
+    constraint — the incumbent included. The false-accept ranking replicated
+    on IEEE (0.146 / 0.122 / 0.082 / 0.031 against the oracle's 0.146 / 0.118
+    / 0.072 / 0.020), so the estimators are well ordered; the decision rule was
+    the broken part. Not re-run. See Part 3.
+
+14. **Fix item 13's rule, then re-decide the estimator.** The constraint was
+    absolute — all planted features must survive — and was written without
+    checking that the incumbent meets it. It does not: on oracle seed 2 the
+    current gate rejects `count_by(combine(card_id, addr_id))`, a genuinely
+    planted feature. Constrain relative to the incumbent instead (no candidate
+    may lose more planted features than `quantile_0.95`) and report the recall
+    cost beside the false-accept gain rather than as a gate. This is now
+    entangled with a larger finding: at these effect sizes the bar, not the
+    planner, is the binding constraint on discovery. Needs its own
+    pre-registration. Raising `n_null` remains the alternative and is priced:
+    CV 0.15 needs n_null = 15, CV 0.10 needs 41.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes, none tried: average precision over a range
