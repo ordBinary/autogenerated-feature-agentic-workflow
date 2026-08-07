@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**52 entries: 38 git-backed, 14 recalled.** Entries are
+**53 entries: 39 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -958,6 +958,39 @@ noise and made the change look better determined than it is. Corrected; t moved
 had been closer.
 
 **Source:** `experiments/regate_headline.py`, `experiments/regate_headline.tsv`
+
+## 2026-08-07 — More folds beat the whole estimator argument; item 16 confirmed but not explained
+
+**Context:** Item 16 predicted from a variance decomposition that 6 folds x 3
+seeds would give 0.707x the bar. Writing item 17's pre-registration found that
+model incomplete — `TemporalProtocol` splits the development period into
+n_folds+1 blocks, so more folds shrinks every validation block and should
+inflate within-fold variance by ~1.75x, giving a second prediction of 0.765x.
+Both were committed before the run.
+**Chose:** Report the result as confirming the direction and NOT the mechanism.
+Observed bar ratio 0.782 (B closer, and its within-fold assumption nearly exact
+at 1.71x against 1.75x). Recall 0.792 -> 0.890. Item 16's losing condition
+(ratio > 0.95) not met, so the decomposition stays in DESIGN.md as a guide.
+**Rejected:** Reading the 2% agreement as validation. Between-fold variance
+also rose 1.80x, which neither model predicted, and feeding the observed
+components back through the model gives 0.944 rather than the observed 0.782 —
+so it predicted the right number while failing to reproduce that number from
+its own inputs. Two errors partly cancelled. Also rejected: extrapolating to 9
+or 12 folds on the strength of the agreement, and adopting 6 folds now, which
+needs the false-accept rate first.
+**Trigger:** Measurement, against two predictions fixed in advance.
+
+Two things this exposed that outlive it. **The gate estimator was the wrong knob
+to spend effort on** — items 13 and 14 cost two pre-registrations to argue over
+a 4.6% recall trade, and doubling the folds returns 12% in the other direction.
+It was the visible knob, not the important one. And **`n_folds` does not move
+the holdout boundary**, contrary to what I wrote when opening item 17;
+`_dev_boundary` depends only on `holdout_frac`. Adoption is therefore much
+cheaper than that item claimed, since holdout numbers stay comparable across
+fold counts.
+
+**Reversible?:** Nothing was changed.
+**Source:** `27db14f` (pre-registration), `experiments/fold_count_check.py`
 
 ---
 

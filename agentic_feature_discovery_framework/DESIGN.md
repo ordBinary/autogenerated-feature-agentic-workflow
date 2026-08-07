@@ -668,6 +668,63 @@ seed count barely moves. Recomputed against the new mean:
 23, because the target moved with the mean rather than because anything got
 more precise.
 
+## Does raising `n_folds` lower the bar? Yes, and it buys more than the gate change did.
+
+Item 17, pre-registered at `27db14f` with two competing predictions on record.
+Six oracle seeds (14–19), 3 folds against 6, seeds held at 3 in both.
+
+| | 3 folds | 6 folds | ratio |
+|---|---:|---:|---:|
+| Noise band | 0.002413 | 0.001887 | **0.782** |
+| **Expected recall** | **0.792** | **0.890** | — |
+| Median planted delta | 0.012412 | 0.012268 | 0.99 |
+| Signal-to-bar margin | 5.14 | 6.50 | — |
+
+Predicted A (exchangeable fold effects) 0.707; predicted B (validation blocks
+shrink, within-fold variance rises) 0.765. **Observed 0.782 — B is closer**, and
+its central assumption was nearly exact: within-fold variance rose **1.71×**
+against B's assumed 1.75×.
+
+**Item 16's decomposition survives its losing condition** (a ratio above 0.95
+would have refuted it) and the direction is confirmed: more folds lower the bar,
+and per unit of compute they beat more seeds, which item 16 measured as
+asymptoting at 0.88× for unbounded cost.
+
+### But the mechanism is only partly right, and the agreement is partly luck
+
+Between-fold variance also rose, **1.80×**, which neither model predicted —
+both treated it as fixed and merely divided by `n_folds`. Feeding the *observed*
+components back through the model gives a predicted ratio of **0.944**, not the
+observed 0.782.
+
+So the decomposition predicted the answer to within 2% while failing to
+reproduce that answer from its own measured inputs. Two errors partly cancelled.
+**Treat it as a useful heuristic for ranking options, not as a validated
+mechanism**, and do not extrapolate it to 9 or 12 folds on the strength of this
+agreement.
+
+### The practical size of the prize
+
+Recall goes **0.792 → 0.890** for 2× the fits, with planted deltas unchanged —
+the bar falls, the signal does not. That is a larger effect than anything the
+estimator work bought: items 13 and 14 spent two pre-registrations arguing over
+a 4.6% recall cost, and doubling the folds returns 12% in the other direction.
+
+The gate estimator was the wrong knob to spend effort on. It was the visible one.
+
+### What was not measured, and it matters
+
+**The false-accept rate at 6 folds.** Recall rose because the bar fell, and a
+lower bar could simply be admitting more junk. There is a reason to think not:
+`mean + 3 sd` is scale-equivariant, so if the null distribution merely shrinks,
+the share of nulls above the bar is unchanged and the recall gain is free. That
+holds only if the *shape* of the null distribution is unchanged, which was not
+checked — `fold_count_check.py` did not keep the null pools it scored.
+
+That is a defect in the experiment, not a caveat about it. Item 18 must measure
+the false-accept rate before any fold count is adopted, and the script should
+store its pools so this is answerable without re-running.
+
 ## How stable is a single run? It is not.
 
 Runs of 2026-08-06. This is the most consequential measurement in this file and
@@ -1110,13 +1167,26 @@ independent review agent.
     seeds asymptote at 0.88x for unbounded cost, while 6 folds x 3 seeds
     predicts 0.71x at 2x the fits. Free, from recorded fold scores. See Part 3.
 
-17. **Test 6 folds x 3 seeds against 3 x 3.** The confirming run item 16's
-    decomposition predicts but does not establish, since changing `n_folds`
-    changes the folds rather than adding draws from one distribution of fold
-    effects. Measure the bar and expected recall at equal seeds. Bigger than it
-    looks: `n_folds` lives in `TemporalProtocol`, so it moves the holdout
-    boundary as well as the bar, and results either side are not comparable —
-    the same trap item 15 is currently cleaning up after. Pre-register it.
+17. ~~**Test 6 folds x 3 seeds against 3 x 3.**~~ **Done.** Bar ratio
+    **0.782** (predicted A 0.707, B 0.765 — B closer), expected recall
+    **0.792 -> 0.890** at 2x the fits, planted deltas unchanged. Item 16's
+    losing condition (>0.95) not met, so the decomposition stands as a guide —
+    but between-fold variance rose 1.80x, which neither model predicted, and
+    the model does not reproduce 0.782 from its own observed components (it
+    gives 0.944). Useful heuristic, not a validated mechanism. Also corrected:
+    `n_folds` does NOT move the holdout boundary, contrary to what this item
+    said when opened. See Part 3.
+
+18. **Measure the false-accept rate at 6 folds, then decide whether to adopt.**
+    The recall gain in item 17 came from a lower bar, and a lower bar could be
+    admitting more junk. `mean + 3 sd` is scale-equivariant, so a null
+    distribution that merely shrinks leaves the false-accept rate unchanged and
+    the gain is free — but that needs the null distribution's *shape* to be
+    unchanged, and `fold_count_check.py` did not keep the pools it scored, so
+    it cannot be answered without re-running. Fix the script to store its pools.
+    Adoption is a separate decision with its own pre-registration; it is
+    cheaper than feared, since the holdout boundary does not move with
+    `n_folds`, so holdout numbers across fold counts stay comparable.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes, none tried: average precision over a range
