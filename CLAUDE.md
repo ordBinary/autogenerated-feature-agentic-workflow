@@ -177,13 +177,24 @@ legacy/            the original skeleton, kept for reference. Do not extend.
 ## State of play
 
 **THE ACCEPT GATE CHANGED ON 2026-08-07.** `noise_estimator` moved from
-`quantile` to `mean_plus_3sd` under the pre-registered rule in
-`experiments/band_recall_check.py`. The bar now admits 1 worthless feature in
-32 instead of 1 in 7, at a cost of 4.6% of expected recall. **Every number
-below this line was measured under the old bar and is not comparable to
-anything measured after the change.** Re-measuring them is DESIGN.md item 15,
-and until that is done the project has no current headline number. Use
-`noise_estimator="quantile"` to reproduce an old run; never mix the two.
+`quantile` to `mean_plus_3sd`. The bar now admits 1 worthless feature in 32
+instead of 1 in 7, at a cost of 4.6% of expected recall on the oracle. Use
+`noise_estimator="quantile"` to reproduce a pre-change run; never mix the two
+in one comparison.
+
+**Current headline numbers, re-measured under the new gate (item 15):**
+
+| | Mean | sd | Positive | Accepted/run |
+|---|---:|---:|---:|---:|
+| IEEE causal, n=5 | **+0.00537** | 0.00549 | 4 / 5 | 3.40 |
+| Oracle plain, n=26 | **+0.03299** | 0.01642 | 26 / 26 | 5.96 |
+
+Zero contaminated features in both arms. **One of the five IEEE runs now accepts
+nothing** — that is a real outcome under the stricter bar and is counted as
+delta 0.0, not dropped. Neither arm differs resolvably from its pre-change value
+(t = 0.27 and −0.73), so the gate change did not measurably move the end-to-end
+result in either direction; what it clearly did was halve the accepted set on
+IEEE, 30 features to 17.
 
 **Working and measured, over five seeds.** On IEEE-CIS with `--ops causal`, the
 holdout AUC gain is **+0.00451 ± 0.00208**, positive in 5 of 5 runs (sign test
@@ -248,8 +259,9 @@ the premise before building the fix.
 
 **Next step: item 10, the LLM arm. It is unblocked and costed at 23 seeds per
 arm.** The blocker was never irreducible variance; it was an n = 5 estimate
-whose own CI was 0.60x-2.87x. The plain oracle is **+0.03622 ± 0.01562** at
-n = 26, and 23 seeds per arm resolve half a run's gain. Needs
+whose own CI was 0.60x-2.87x. The plain oracle is **+0.03299 ± 0.01642** at
+n = 26, and 17 seeds per arm resolve half a run's gain under the current gate
+(re-costed in item 15; it was 23 before the gate change). Needs
 `pip install anthropic`, an API key, and its own pre-registration first — and
 the owner has asked to be consulted before it runs, since it spends money.
 

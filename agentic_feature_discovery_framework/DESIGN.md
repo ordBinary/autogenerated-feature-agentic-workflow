@@ -601,6 +601,73 @@ against 3 × 3 at equal seeds and measure the bar and expected recall. It needs
 a pre-registration, and it is a bigger change than it looks: `n_folds` is part
 of `TemporalProtocol`, so it moves the holdout boundary as well as the bar.
 
+## The current headline numbers, under the gate adopted in item 14
+
+Item 15. Same configurations and the same seeds as the originals, re-run under
+`noise_estimator="mean_plus_3sd"`. **These are the numbers that describe the
+loop as it now stands. Everything above this section predates the gate change.**
+
+| | IEEE causal, n=5 | Oracle plain, n=26 |
+|---|---:|---:|
+| **Holdout delta** | **+0.00537 ± 0.00549** | **+0.03299 ± 0.01642** |
+| Positive | 4 / 5 | 26 / 26 |
+| Accepted per run | 3.40 (was 6.00) | 5.96 (was 6.81) |
+| Zero-acceptance runs | **1 / 5** | 0 / 26 |
+| Contaminated features | 0 | 0 |
+| Mean noise band | 0.00210 (was ~0.00122) | 0.00243 |
+
+Paired against the old gate:
+
+| | Old | New | Change | se | t |
+|---|---:|---:|---:|---:|---:|
+| IEEE causal | +0.00451 | +0.00537 | +0.00086 | 0.00321 | 0.27 |
+| Oracle plain | +0.03622 | +0.03299 | −0.00323 | 0.00444 | −0.73 |
+
+**Neither change is resolvable at these n.** The gate moved the holdout gain up
+on IEEE and down on the oracle, both well inside noise. The honest statement is
+that **the gate change did not measurably move the end-to-end result in either
+direction**, while roughly halving the number of accepted features on IEEE.
+
+This is stated carefully on purpose. `t = 0.27` and `t = −0.73` are exactly the
+situation that produced this project's third refuted explanation — a null read
+as a finding at a fraction of the resolvable effect. Neither arm here supports
+"the gate change helped" or "the gate change hurt".
+
+### What did change, and is not in doubt
+
+**IEEE seed 2 now accepts nothing.** Under the old gate it accepted 8 features
+and gained +0.00058 on the holdout — eight features for essentially zero. Under
+the new gate it accepts 0 and gains 0. That single seed accounted for a quarter
+of every feature the old gate ever accepted on IEEE.
+
+Across the IEEE arm the old gate accepted 30 features for +0.00451 mean; the new
+one accepts 17 for +0.00537. The per-feature yield roughly doubled. That is what
+a stricter bar is supposed to do, and it is the one thing these five runs show
+clearly — but it is a statement about the accepted set, not about the holdout
+gain, which remains unresolved.
+
+**Zero-acceptance is now a real outcome and is counted.** A run that accepts
+nothing has no holdout to score. The re-measurement records it as delta 0.0
+rather than dropping it; dropping it would condition the mean on "runs that
+found something" and overstate the deployable number by about 25% on this
+sample.
+
+### Item 10 re-costed
+
+The oracle sd is essentially unchanged (0.01642 against 0.01562), so the LLM-arm
+seed count barely moves. Recomputed against the new mean:
+
+| Difference to resolve | Share of a run | n per arm |
+|---:|---:|---:|
+| 0.03299 | 100% | 6 |
+| 0.02474 | 75% | 8 |
+| **0.01649** | **50%** | **17** |
+| 0.01089 | 33% | 37 |
+
+**Item 10 now costs 17 seeds per arm** to resolve half a run's gain, down from
+23, because the target moved with the mean rather than because anything got
+more precise.
+
 ## How stable is a single run? It is not.
 
 Runs of 2026-08-06. This is the most consequential measurement in this file and
@@ -1027,12 +1094,13 @@ independent review agent.
     allowance. **All earlier numbers used the old bar and are not comparable.**
     See Part 3.
 
-15. **Re-measure the headline numbers under the new gate.** The IEEE deployable
-    result and the oracle variance were both measured under `quantile` and no
-    longer describe what the loop does. Five IEEE causal seeds and enough
-    oracle seeds to re-estimate the variance. This is bookkeeping forced by
-    item 14, not a new question, and until it is done the project has no
-    current headline number.
+15. ~~**Re-measure the headline numbers under the new gate.**~~ **Done.**
+    IEEE causal **+0.00537 ± 0.00549** (4/5 positive, 1 zero-acceptance run,
+    0 contaminated); oracle plain **+0.03299 ± 0.01642** (26/26 positive).
+    Neither differs resolvably from its pre-change value (t = 0.27 and −0.73),
+    so the gate change did not measurably move the end-to-end result either
+    way. Accepted features on IEEE fell 30 → 17 across the arm. Item 10
+    re-costed at 17 seeds per arm. See Part 3.
 
 16. ~~**Raise `n_null`, or otherwise lower the noise floor.**~~ **Done as
     analysis; the premise was wrong.** `n_null` cannot lower the bar, only

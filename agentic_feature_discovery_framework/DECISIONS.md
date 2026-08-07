@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**51 entries: 37 git-backed, 14 recalled.** Entries are
+**52 entries: 38 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -927,6 +927,37 @@ item in a row (5, 6, 16) whose stated remedy was aimed at the wrong quantity
 and whose premise was checkable without a single new model fit.
 **Reversible?:** Nothing was changed.
 **Source:** `experiments/noise_floor_decomposition.py`
+
+## 2026-08-07 — Item 15 re-measures the headline; the gate change is unresolved either way
+
+**Context:** The gate changed in item 14, so neither headline number described
+the loop. Re-ran both on the original seeds under `mean_plus_3sd`.
+**Chose:** Report both arms as unresolved. IEEE +0.00537 ± 0.00549 against
++0.00451 (t = 0.27); oracle +0.03299 ± 0.01642 against +0.03622 (t = −0.73).
+The gate moved the result up on one dataset and down on the other, both well
+inside noise, so the honest statement is that it did not measurably move the
+end-to-end result. Also fixed the runner to count zero-acceptance runs as
+delta 0.0 rather than crash on them, and re-costed item 10 at 17 seeds per arm.
+**Rejected:** Three readings, all tempting and all unsupported. (a) "The gate
+change helped" — the IEEE arm rose and t = 0.27 is a quarter of the resolvable
+effect, which is precisely the error that produced this project's third refuted
+explanation. (b) "The gate change hurt" — same argument on the oracle at
+t = −0.73. (c) Dropping the zero-acceptance run from the IEEE mean, which the
+crash made tempting because that run has no holdout to score; it would have
+conditioned the mean on runs that found something and overstated the deployable
+number by about 25% on this sample.
+**Trigger:** Measurement, under a rule fixed before the runs.
+**Reversible?:** N/A, measurement only. The pre-registration ruled out acting
+on the outcome and nothing was acted on.
+
+One defect of mine on the way: the runner's PRIOR table carried the IEEE
+standard error (0.00208) where it wanted the sd (0.00464), taken from CLAUDE.md
+where the figure is quoted as mean ± se. That understated the comparison's
+noise and made the change look better determined than it is. Corrected; t moved
+0.33 -> 0.27, which does not change the reading but would have if the numbers
+had been closer.
+
+**Source:** `experiments/regate_headline.py`, `experiments/regate_headline.tsv`
 
 ---
 

@@ -6,7 +6,7 @@ does. This re-runs the two that matter, on the same seeds as the originals so
 the comparison is paired:
 
   * **IEEE-CIS, `--ops causal`, seeds 0-4.** The deployable number, the one
-    that ships. Previously +0.00451 +- 0.00208, 5/5 positive, 0 contaminated.
+    that ships. Previously +0.00451, sd 0.00464, 5/5 positive, 0 contaminated.
   * **Synthetic oracle, plain, seeds 0-25.** Previously +0.03622 +- 0.01562.
     This is what item 10's seed count is computed from.
 
@@ -63,8 +63,12 @@ ARMS = {
 }
 
 # What the same configuration and seeds gave under noise_estimator="quantile".
+# NOTE the IEEE entry originally carried 0.00208, which is the standard ERROR
+# quoted in CLAUDE.md, not the sd. That understated the comparison's noise and
+# made the change look better determined than it is. The sd from
+# experiments/ieee_seed_variance.tsv is 0.00464.
 PRIOR = {
-    "ieee_causal": {"mean": 0.00451, "sd": 0.00208, "n": 5},
+    "ieee_causal": {"mean": 0.00451, "sd": 0.00464, "n": 5},
     "oracle_plain": {"mean": 0.03622, "sd": 0.01562, "n": 26},
 }
 
@@ -80,6 +84,23 @@ def run_one(arm: str, seed: int) -> dict:
         .read_text()
     )
     h = report["holdout"]
+    # A run that accepts nothing has no holdout to score, so `holdout` carries
+    # only a note. Its gain is 0.0 by definition -- the baseline model with no
+    # added features. Recording it as 0.0 rather than skipping it matters:
+    # under the stricter gate adopted in item 14, zero-acceptance runs are a
+    # real outcome, and dropping them would quietly condition the mean on
+    # "runs that found something" and overstate the result.
+    if "holdout_delta" not in h:
+        return {
+            "arm": arm,
+            "seed": seed,
+            "holdout_delta": 0.0,
+            "n_accepted": 0,
+            "noise_band": report.get("noise_band", float("nan")),
+            "contaminated": 0,
+            "elapsed_s": round(time.time() - t0, 1),
+            "run_id": report["run_id"],
+        }
     causality = h.get("causality") or {}
     contaminated = sum(
         1 for v in (causality.get("per_feature") or {}).values()
@@ -118,6 +139,10 @@ def score(rows: list[dict]) -> None:
         print(f"  accepted        {acc.mean():.2f} per run")
         print(f"  noise band      {band.mean():.5f}")
         print(f"  contaminated    {cont.sum():.0f} across all runs")
+        zero = int((acc == 0).sum())
+        if zero:
+            print(f"  ZERO-ACCEPTANCE {zero} / {len(acc)} runs found nothing "
+                  f"(counted as delta 0.0, not dropped)")
         print(f"\n  under the OLD gate: {p['mean']:+.5f} +- {p['sd']:.5f} (n={p['n']})")
         # Paired where the seed sets match; otherwise report both unpaired.
         if len(vals) == p["n"]:
