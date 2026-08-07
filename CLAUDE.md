@@ -211,11 +211,38 @@ not just observation — future sampler changes can be costed from a free
 proposal-level measurement before spending any runs. And the oracle variance is
 now measured at n = 26 rather than n = 5.
 
+**Done 2026-08-07: items 5, 6 and 7 — and all three had a false premise.** The
+pattern is worth knowing before you pick up the next item, because it recurred
+three times in one session:
+
+- **Item 6, recovery metric.** Fixed properly (rank correlation, one-to-one
+  bipartite matching) and it changes no number: value and string matching agree
+  on all four recorded runs. The stated reason for the item — that `mean_by`
+  and `ratio_to_mean_by` on the same key are "the same mechanism" — is false at
+  |rho| = 0.001.
+- **Item 5, screening on 50k vs evaluating on 120k.** Real and negligible:
+  1.5% of `CONSTANT` rejections on the oracle, a *net* one candidate in 881 on
+  IEEE. A full-size screen costs +9% wall-clock. On IEEE the item's stated
+  mechanism is also wrong — the affected features are `round_to(V…)` terms
+  caught by non-stationarity in a time-contiguous slice, not group keys.
+  `execute_sample_rows` stays at 50k.
+- **Item 7, the noise band.** The one with real content. The bar has CV 0.21
+  and **admits 14.6% of held-out nulls** — "0.95 quantile" names the estimator,
+  not the false-accept rate. The band now reports its own interval; the
+  estimator was deliberately *not* changed, because the numbers that would
+  justify changing it were measured on the oracle and have been read. That is
+  item 13.
+
+**Read the items sceptically.** Several were written from a plausible mechanism
+rather than a measurement, and the cheap check usually costs minutes. Measure
+the premise before building the fix.
+
 **Next step: item 10, the LLM arm. It is unblocked and costed at 23 seeds per
 arm.** The blocker was never irreducible variance; it was an n = 5 estimate
 whose own CI was 0.60x-2.87x. The plain oracle is **+0.03622 ± 0.01562** at
 n = 26, and 23 seeds per arm resolve half a run's gain. Needs
-`pip install anthropic`, an API key, and its own pre-registration first.
+`pip install anthropic`, an API key, and its own pre-registration first — and
+the owner has asked to be consulted before it runs, since it spends money.
 
 ## Direction
 
