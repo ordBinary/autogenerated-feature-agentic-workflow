@@ -80,6 +80,9 @@ class RunReport:
     stopped_because: str
     state: RunState
     noise_band: float = 0.0
+    # 95% bootstrap interval for the band. The bar is a measurement, not a
+    # constant -- see EvalHarness.calibrate_noise. Understates the spread.
+    noise_band_ci: tuple[float, float] = (0.0, 0.0)
     accepted: list[FeatureCandidate] = field(default_factory=list)
     holdout: dict[str, Any] = field(default_factory=dict)
     memory_stats: dict[str, Any] = field(default_factory=dict)
@@ -95,6 +98,7 @@ class RunReport:
             "stopped_because": self.stopped_because,
             "elapsed_seconds": round(self.elapsed, 1),
             "noise_band": self.noise_band,
+            "noise_band_ci": list(self.noise_band_ci),
             "n_accepted": len(self.accepted),
             "accepted": [
                 {
@@ -150,6 +154,7 @@ class Orchestrator:
             budget=budget or Budget(),
         )
         self.noise_band = 0.0
+        self.noise_band_ci = (0.0, 0.0)
         self._accepted_columns: dict[str, pl.Series] = {}
 
         # Screening sample, built once and shared by execution and leakage
@@ -172,7 +177,11 @@ class Orchestrator:
         # optional setup -- it is the first substantive step of the method.
         self.harness.baseline()
         self.noise_band = self.harness.calibrate_noise()
-        log.info("measured noise band: %.5f", self.noise_band)
+        self.noise_band_ci = self.harness.noise_band_ci
+        log.info(
+            "measured noise band: %.5f (95%% bootstrap %.5f-%.5f)",
+            self.noise_band, *self.noise_band_ci,
+        )
 
         stopped = ""
         critique = Critique()
@@ -362,6 +371,7 @@ class Orchestrator:
             stopped_because=stopped,
             state=self.state,
             noise_band=self.noise_band,
+            noise_band_ci=self.noise_band_ci,
             accepted=list(self.state.accepted),
             elapsed=elapsed,
         )
@@ -416,6 +426,7 @@ class Orchestrator:
             "budget": self.state.budget.__dict__,
             "loop_config": self.config.__dict__,
             "noise_band": self.noise_band,
+            "noise_band_ci": list(self.noise_band_ci),
         }
         for attr, key in (("protocol", "protocol"), ("config", "harness_config")):
             obj = getattr(self.harness, attr, None)

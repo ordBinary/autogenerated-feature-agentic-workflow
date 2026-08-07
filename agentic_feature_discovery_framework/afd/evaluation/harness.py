@@ -320,6 +320,7 @@ class EvalHarness:
 
         self._baseline_all: dict[tuple[int, int], dict[str, float]] | None = None
         self._noise_band: float | None = None
+        self._noise_band_ci: tuple[float, float] = (float("nan"), float("nan"))
         self._noise_deltas: list[float] = []
         self.n_fits: int = 0
         self.total_fit_seconds: float = 0.0
@@ -629,6 +630,28 @@ class EvalHarness:
         That is intentional: the cost of a false accept (a junk feature entering
         the accepted set and contaminating every later comparison) is much
         higher than the cost of a false reject (one more candidate proposed).
+
+        THE BAR IS ITSELF A MEASUREMENT, AND IT IS NOT A PRECISE ONE. Measured
+        on the oracle against a 48-null pool (experiments/noise_band_check.py):
+        at n_null=8 the band has a **coefficient of variation of 0.21** and a
+        95% interval spanning a factor of 2.5, and it admits **14.6% of
+        held-out null features**. "0.95 quantile" names the estimator, not the
+        false-accept rate -- with 8 draws the sample 0.95 quantile sits near the
+        88th percentile of the population, so roughly one worthless feature in
+        seven clears it.
+
+        Two consequences, neither of which changes the gate:
+
+        - `band_ci` is now reported beside the band, so no reader has to assume
+          the bar is exact. It is a bootstrap over the same 8 deltas, which
+          understates the true spread -- resampling 8 points cannot recover a
+          tail it never saw. Treat it as a lower bound and the 0.21 CV above as
+          the better estimate.
+        - Changing the estimator is indicated and is deliberately NOT done here.
+          Picking the rule that looks best on oracle numbers already seen is the
+          outer-loop selection effect this framework exists to prevent. It needs
+          its own pre-registration on a held-out configuration; DESIGN.md item 7
+          carries the candidates and the measured trade-off.
         """
         self.baseline()
         deltas: list[float] = []
@@ -647,7 +670,32 @@ class EvalHarness:
         band = float(np.quantile(deltas, self.config.noise_quantile))
         self._noise_deltas = deltas
         self._noise_band = band
+        self._noise_band_ci = self._band_interval(deltas)
         return band
+
+    def _band_interval(self, deltas: list[float]) -> tuple[float, float]:
+        """Bootstrap 95% interval for the band. No extra model fits.
+
+        Understates the spread, for a reason worth stating rather than hiding:
+        a bootstrap resamples the 8 deltas it was given, so it can only see the
+        tail those 8 happened to contain. Against a 48-null pool the true CV is
+        0.21; this will usually report less. It is here so the bar stops
+        looking like a constant, not so it can be quoted as the bar's error.
+        """
+        if len(deltas) < 2:
+            return (float("nan"), float("nan"))
+        rng = np.random.default_rng(0)
+        arr = np.asarray(deltas)
+        draws = rng.choice(len(arr), size=(2000, len(arr)), replace=True)
+        bars = np.quantile(arr[draws], self.config.noise_quantile, axis=1)
+        lo, hi = np.percentile(bars, [2.5, 97.5])
+        return (float(lo), float(hi))
+
+    @property
+    def noise_band_ci(self) -> tuple[float, float]:
+        if self._noise_band is None:
+            raise RuntimeError("call calibrate_noise() before reading the band")
+        return self._noise_band_ci
 
     @property
     def noise_band(self) -> float:

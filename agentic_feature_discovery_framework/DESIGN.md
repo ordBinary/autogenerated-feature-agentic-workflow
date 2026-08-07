@@ -357,7 +357,64 @@ and not worth fixing, rather than as done. If the screen size is ever raised it
 should be for a different reason, and this measurement should be redone,
 because the numbers above are for the oracle and the ratio 50k/120k.
 
-## How stable is a single run? It is not.
+## How precise is the accept bar? Not very, and it admits 1 null in 7.
+
+Item 7 said the noise band is a quantile of 8 points with no uncertainty of its
+own. Measured against a 48-null pool on the oracle, bootstrapping groups of 8
+from it (`experiments/noise_band_check.py`, 48 scorings, no run needed):
+
+| Estimator | Band mean | sd | 95% interval | CV | Held-out nulls above it |
+|---|---:|---:|---:|---:|---:|
+| **quantile 0.95** (current) | 0.001199 | 0.000248 | 0.00065 – 0.00161 | 0.21 | **14.6%** |
+| max | 0.001296 | 0.000267 | 0.00074 – 0.00164 | 0.21 | 11.8% |
+| mean + 2 sd | 0.001507 | 0.000325 | 0.00080 – 0.00208 | 0.22 | 7.2% |
+| mean + 3 sd | 0.001983 | 0.000419 | 0.00107 – 0.00272 | 0.21 | 2.0% |
+
+Three findings.
+
+**The bar moves by a factor of 2.5 depending on which 8 nulls it drew.**
+CV = 0.21. Every accept decision this project has made was against a bar that
+was itself a draw from that distribution.
+
+**"0.95 quantile" is the estimator's name, not its false-accept rate.** With
+8 draws the sample 0.95 quantile lands near the 88th percentile of the
+population, so **roughly one worthless feature in seven clears the bar.** That
+is much weaker than the docstring implied, and it is the substantive result
+here.
+
+**One null is above the band in every run ever made, by construction.** numpy
+puts q=0.95 at position 0.95×(8−1) = 6.65, between the 7th and 8th largest, so
+the maximum null always exceeds it. This file previously recorded that as an
+observation about the precision experiment; it is a property of the estimator
+and is true of every run, on every dataset, under every metric.
+`tests/test_harness.py` now pins it so it cannot be re-discovered as data.
+
+**What this does not change: any result in this file.** All four planted
+features on the oracle sit above the *upper* end of the band's 95% interval —
+the weakest, `count_by(combine(card_id, addr_id))`, is at 0.00278 against an
+upper bound of 0.00161. The bar's imprecision has not flipped an oracle accept.
+
+### What was changed, and what was deliberately not
+
+**Changed:** the band now reports a bootstrap interval beside it
+(`noise_band_ci` in the report and in the run log), so the bar stops being
+presented as a constant. It understates the spread — resampling 8 deltas cannot
+recover a tail those 8 never contained — and says so in the docstring; the 0.21
+CV above is the better estimate.
+
+**Not changed: the estimator, and therefore the gate.** `mean + 3 sd` cuts the
+false-accept rate from 14.6% to 2.0% at identical cost and identical CV, and it
+is *not* being adopted here. The numbers above were measured on the oracle and
+have already been seen; choosing the rule that looks best on them is exactly
+the outer-loop selection effect this framework exists to prevent, and PROTOCOL
+rule 1 says the losing condition comes first. There is also a real cost that
+this table understates: at `mean + 3 sd` the weakest planted feature (0.00278)
+sits barely above the interval's upper end (0.00272), so the change would buy a
+cleaner gate by making genuine weak discoveries marginal.
+
+That trade-off is item 7's successor and needs its own pre-registration on a
+configuration whose numbers have not been read — IEEE, or an oracle seed held
+back for the purpose.
 
 Runs of 2026-08-06. This is the most consequential measurement in this file and
 it invalidates the way every other number here is reported.
@@ -759,11 +816,24 @@ independent review agent.
 
 ## Medium
 
-7. **[review] The noise band is a quantile of 8 points with no uncertainty of
-   its own.** The accept/reject bar is itself noisy. The precision result above
-   makes this concrete: with 8 points the 0.95 quantile always lands just below
-   the largest null, so exactly one null column is above the band by
-   construction, whatever the metric.
+7. ~~**[review] The noise band is a quantile of 8 points with no uncertainty of
+   its own.**~~ **Measured; reporting fixed, gate untouched.** The bar has
+   CV = 0.21, a 95% interval spanning 2.5×, and admits **14.6% of held-out
+   nulls** — "0.95 quantile" names the estimator, not the false-accept rate.
+   The one-null-above-the-band effect is an artefact of numpy's interpolation
+   at n=8 and is true of every run ever made, not of the precision experiment.
+   `noise_band_ci` is now reported beside the band. No oracle accept flips. See
+   Part 3.
+
+13. **Choose a noise-band estimator, on a held-out configuration.** Follows
+    from item 7 and is the part that was deliberately not done there.
+    `mean + 3 sd` takes the false-accept rate from 14.6% to 2.0% at the same
+    cost and the same CV, but the numbers behind that were measured on the
+    oracle and have been read, so adopting it now would be selection against
+    the oracle. It also has a real cost: it would make the weakest planted
+    feature marginal. Needs a pre-registration, a losing condition, and a
+    configuration whose numbers nobody has looked at. Raising `n_null` is the
+    alternative and is priced: CV 0.15 needs n_null = 15, CV 0.10 needs 41.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes, none tried: average precision over a range

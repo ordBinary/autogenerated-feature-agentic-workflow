@@ -684,3 +684,47 @@ def test_rejects_a_capacity_outside_the_unit_interval():
         HarnessConfig(review_capacity=1.0)
     with pytest.raises(ValueError):
         HarnessConfig(metric="f1")
+
+
+def test_noise_band_reports_its_own_interval():
+    """The bar is a measurement; the report must not present it as a constant.
+
+    DESIGN.md item 7. The interval understates the true spread -- a bootstrap
+    over 8 deltas cannot see a tail those 8 did not contain -- so this checks
+    that it exists and brackets the band, not that it is well calibrated.
+    """
+    import numpy as np
+    from afd.data.synthetic import make_synthetic
+    from afd.evaluation.harness import EvalHarness, HarnessConfig
+    from afd.evaluation.protocol import TemporalProtocol
+
+    frame, spec, _ = make_synthetic(n_rows=8_000, seed=0)
+    y = frame[spec.target].to_numpy().astype(np.int8)
+    h = EvalHarness(
+        frame=frame,
+        y=y,
+        spec=spec,
+        protocol=TemporalProtocol(n_folds=2, seed=0),
+        config=HarnessConfig(n_seeds=2, seed_base=0, num_boost_round=30),
+    )
+    band = h.calibrate_noise(n_null=6)
+    lo, hi = h.noise_band_ci
+    assert lo <= band <= hi
+    assert hi > lo, "a degenerate interval hides the thing this reports"
+
+
+def test_quantile_at_n8_always_leaves_one_null_above_the_bar():
+    """The artefact item 7 names, pinned so it cannot be mistaken for data.
+
+    With 8 points numpy puts q=0.95 at position 0.95*(8-1)=6.65, between the
+    7th and 8th largest. So the maximum null is above the band in every run
+    ever made -- a property of the estimator, not a finding about the data.
+    Previously recorded in DESIGN.md as an observation about one experiment.
+    """
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        deltas = np.abs(rng.standard_normal(8))
+        band = np.quantile(deltas, 0.95)
+        assert (deltas > band).sum() == 1

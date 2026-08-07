@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**46 entries: 34 git-backed, 12 recalled.** Entries are
+**47 entries: 34 git-backed, 13 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -68,8 +68,8 @@ reseeding moves AUC about as much as a mediocre feature does, so any constant
 bar is either permanently too loose or too tight depending on the dataset.
 **Trigger:** Measurement.
 **Reversible?:** Yes, but it would reintroduce the failure it was built for.
-Note the band has its own known weakness, DESIGN.md item 7: it is a quantile of
-8 points with no uncertainty of its own.
+Note the band has its own measured weakness (DESIGN.md item 7): at n_null=8 it
+has CV 0.21 and admits 14.6% of held-out nulls.
 **Source:** `dc9dcd0`
 
 ## 2026-07-29 — The holdout guard is enforced in code, not by convention
@@ -798,6 +798,36 @@ retained as `experiments/screen_rows_check.py` and
 or the dataset change.
 **Source:** conversation 2026-08-07, recalled — no artifact beyond the commit,
 plus the two scripts in `experiments/`
+
+## 2026-08-07 — The noise band reports its uncertainty; the estimator is left alone
+
+**Context:** Item 7 said the accept bar is a quantile of 8 points with no
+uncertainty of its own. Measured against a 48-null pool: CV = 0.21, a 95%
+interval spanning 2.5×, and — the real finding — it admits **14.6% of held-out
+null features**. With 8 draws the sample 0.95 quantile sits near the population's
+88th percentile, so "0.95 quantile" names the estimator and not the
+false-accept rate. Separately, numpy's interpolation at n=8 puts the bar between
+the 7th and 8th largest, so exactly one null is above it in every run ever made.
+**Chose:** Report a bootstrap interval beside the band (`noise_band_ci`), pin
+the interpolation artefact in a test so it cannot be rediscovered as a finding,
+and **leave the estimator and therefore the gate exactly as they are.**
+**Rejected:** Adopting `mean + 3 sd`, which cuts the false-accept rate from
+14.6% to 2.0% at identical cost and identical CV. Rejected even though it looks
+strictly better, for two reasons. The numbers were measured on the oracle and
+have already been read, so choosing the rule that wins on them is selection
+against the oracle one level up — the exact failure PROTOCOL exists to prevent,
+and the gate is the worst place to commit it. And the table understates the
+cost: at `mean + 3 sd` the weakest planted feature (0.00278) sits barely above
+the interval's upper end (0.00272), so a cleaner gate is bought by making
+genuine weak discoveries marginal. Also rejected: raising `n_null` tonight,
+priced at 15 for CV 0.15 and 41 for CV 0.10, for the same
+already-seen-the-numbers reason. Both become item 13, with a pre-registration
+and a held-out configuration.
+**Trigger:** Measurement. The restraint is Claude's own, not an instruction.
+**Reversible?:** The reporting is additive and changes no decision. The
+estimator was not touched, so there is nothing to revert.
+**Source:** conversation 2026-08-07, recalled — no artifact beyond the commit,
+plus `experiments/noise_band_check.py` and its JSON output
 
 ---
 
