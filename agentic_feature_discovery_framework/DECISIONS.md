@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**50 entries: 36 git-backed, 14 recalled.** Entries are
+**51 entries: 37 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -901,6 +901,32 @@ feature nobody was reliably finding".
 2026-08-07 was measured under the old bar and is not comparable to anything
 measured after, which is why item 15 exists.
 **Source:** `37de0c1` (pre-registration), `experiments/band_recall_check.py`
+
+## 2026-08-07 — Item 16's remedy was aimed at the wrong quantity; folds, not seeds
+
+**Context:** Item 16 said "raise `n_null`, or otherwise lower the noise floor",
+written after item 14 measured expected recall at 0.79. Checked against
+per-(fold, seed) deltas already in the run memory stores — 2384 near-null
+candidates, no new fits.
+**Chose:** Close item 16 as analysis rather than build anything. `n_null`
+cannot lower the bar: the bar measures a spread that more nulls estimate more
+precisely rather than shrink. Only more fits lower it, and the variance splits
+53% fold-systematic / 47% seed, so seeds asymptote at 0.88x for unbounded
+compute while 6 folds x 3 seeds predicts 0.71x at 2x the fits. Recorded as a
+prediction, not a result.
+**Rejected:** Three things. (a) Raising `n_null`, the item's own remedy —
+it buys a steadier bar, which item 7 had already priced and mislabelled as
+attacking the floor. (b) Raising `n_seeds`, the obvious second guess, which
+cannot touch half the variance however much is spent. (c) Changing `n_folds`
+now on the strength of the extrapolation: the model assumes exchangeable fold
+effects, and more purged forward-chaining folds means shorter training windows
+over different periods rather than more draws from one distribution. That is
+item 17 and needs its own pre-registration.
+**Trigger:** Measurement, free, from data already on disk. This is the third
+item in a row (5, 6, 16) whose stated remedy was aimed at the wrong quantity
+and whose premise was checkable without a single new model fit.
+**Reversible?:** Nothing was changed.
+**Source:** `experiments/noise_floor_decomposition.py`
 
 ---
 

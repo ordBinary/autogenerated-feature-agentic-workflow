@@ -542,6 +542,65 @@ estimator — the old bar scored 0.83 — but of a noise floor comparable to the
 weakest planted effect. Raising `n_null` attacks it directly and is priced
 (item 7): CV 0.15 needs n_null = 15, CV 0.10 needs 41.
 
+## What sets the noise floor? Folds, not seeds — and not `n_null` at all.
+
+Item 16 said "raise `n_null`, or otherwise lower the noise floor". Checked for
+free against per-(fold, seed) deltas already sitting in the run memory stores —
+2384 near-null candidates, no new fits
+(`experiments/noise_floor_decomposition.py`).
+
+**The first half is wrong.** `delta_mean` is the mean over folds × seeds. For a
+null feature it is pure noise, and its spread is what the bar measures; for a
+real feature it converges on the true effect. More nulls estimate that spread
+more precisely — they do not shrink it. `n_null` buys a steadier bar, never a
+lower one. Item 7 already priced that (CV 0.15 at n_null = 15) and it was
+mislabelled as attacking the floor.
+
+**Only more fits lower the bar, and which knob buys them is not obvious.**
+
+    Var(delta_mean) = between_fold / n_folds
+                    + within_fold / (n_folds × n_seeds)
+
+Both terms carry 1/n_folds. Only the second carries 1/n_seeds. Measured:
+
+| Component | Variance | Share |
+|---|---:|---:|
+| between-fold (systematic) | 2.608e−06 | **53.1%** |
+| within-fold (seed) | 2.302e−06 | 46.9% |
+
+**More seeds cannot touch half the variance.** Averaging over seeds removes
+seed noise; it cannot remove a fold's systematic difference from another fold.
+The asymptote as n_seeds → ∞ is 0.88× the current bar, for unbounded compute.
+
+At equal cost, folds win outright:
+
+| folds | seeds | fits | cost | predicted bar |
+|---:|---:|---:|---:|---:|
+| 3 | 3 | 9 | 1.0× | 1.00× |
+| 3 | 6 | 18 | 2.0× | 0.94× |
+| **6** | **3** | **18** | **2.0×** | **0.71×** |
+| 3 | 9 | 27 | 3.0× | 0.92× |
+| **9** | **3** | **27** | **3.0×** | **0.58×** |
+| 12 | 3 | 36 | 4.0× | 0.50× |
+
+Two things this is not. **The absolute bar value is not quoted** — the
+decomposition uses `no_lift` candidates, which carry more real signal than
+calibration nulls, so it overstates the level. Only the *ratios* are claimed,
+and those depend on the variance split alone. And **changing `n_folds` changes
+the folds themselves**: these are purged forward-chaining time folds, so more
+of them means shorter training windows over different periods, not more draws
+from one distribution of fold effects. The model assumes exchangeable fold
+effects and weakens as the extrapolation runs. It is enough to decide what to
+try; it is not evidence that trying it works.
+
+That makes three items in a row — 5, 6, 16 — whose stated remedy was aimed at
+the wrong quantity, all three checkable from data already on disk.
+
+**Item 16 closed as analysis; item 17 carries the test.** Run 6 folds × 3 seeds
+against 3 × 3 at equal seeds and measure the bar and expected recall. It needs
+a pre-registration, and it is a bigger change than it looks: `n_folds` is part
+of `TemporalProtocol`, so it moves the holdout boundary as well as the bar.
+
 ## How stable is a single run? It is not.
 
 Runs of 2026-08-06. This is the most consequential measurement in this file and
@@ -975,12 +1034,21 @@ independent review agent.
     item 14, not a new question, and until it is done the project has no
     current headline number.
 
-16. **Raise `n_null`, or otherwise lower the noise floor.** Expected recall is
-    0.79 on the oracle: roughly one planted feature in five is invisible, and
-    that is a property of the noise floor rather than of the estimator. It is
-    the binding constraint on discovery at these effect sizes and attacks the
-    thing item 13 exposed. Priced in item 7: CV 0.15 needs n_null = 15, CV 0.10
-    needs 41.
+16. ~~**Raise `n_null`, or otherwise lower the noise floor.**~~ **Done as
+    analysis; the premise was wrong.** `n_null` cannot lower the bar, only
+    steady it — the bar measures a spread that more nulls estimate rather than
+    shrink. Only more fits lower it, and folds beat seeds badly per unit of
+    compute: the fold-systematic component is 53% of the variance, so more
+    seeds asymptote at 0.88x for unbounded cost, while 6 folds x 3 seeds
+    predicts 0.71x at 2x the fits. Free, from recorded fold scores. See Part 3.
+
+17. **Test 6 folds x 3 seeds against 3 x 3.** The confirming run item 16's
+    decomposition predicts but does not establish, since changing `n_folds`
+    changes the folds rather than adding draws from one distribution of fold
+    effects. Measure the bar and expected recall at equal seeds. Bigger than it
+    looks: `n_folds` lives in `TemporalProtocol`, so it moves the holdout
+    boundary as well as the bar, and results either side are not comparable —
+    the same trap item 15 is currently cleaning up after. Pre-register it.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes, none tried: average precision over a range
