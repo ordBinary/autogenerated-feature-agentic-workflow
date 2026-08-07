@@ -176,6 +176,15 @@ legacy/            the original skeleton, kept for reference. Do not extend.
 
 ## State of play
 
+**THE ACCEPT GATE CHANGED ON 2026-08-07.** `noise_estimator` moved from
+`quantile` to `mean_plus_3sd` under the pre-registered rule in
+`experiments/band_recall_check.py`. The bar now admits 1 worthless feature in
+32 instead of 1 in 7, at a cost of 4.6% of expected recall. **Every number
+below this line was measured under the old bar and is not comparable to
+anything measured after the change.** Re-measuring them is DESIGN.md item 15,
+and until that is done the project has no current headline number. Use
+`noise_estimator="quantile"` to reproduce an old run; never mix the two.
+
 **Working and measured, over five seeds.** On IEEE-CIS with `--ops causal`, the
 holdout AUC gain is **+0.00451 ± 0.00208**, positive in 5 of 5 runs (sign test
 p = 0.031) with **zero contaminated features in all five**. The direction is

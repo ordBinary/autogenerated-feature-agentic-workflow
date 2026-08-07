@@ -93,3 +93,35 @@ def test_combine_of_a_column_with_itself_is_degenerate():
 def test_prior_off_is_the_default():
     """Every number measured before the prior existed is the control arm."""
     assert TemplatePlanner(seed=0).key_cardinality is None
+
+
+# --- noise-band estimator (DESIGN.md item 14) -------------------------------
+
+
+def test_noise_estimator_table_is_reachable_by_name():
+    """An old run must be reproducible by naming its estimator, not by editing.
+
+    The gate changed on 2026-08-07 from "quantile" to "mean_plus_3sd". Every
+    number measured before that used the old bar, so the old rule has to stay
+    callable or those runs become unreproducible.
+    """
+    import numpy as np
+    from afd.evaluation.harness import NOISE_ESTIMATORS
+
+    d = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 20.0])
+    assert NOISE_ESTIMATORS["max"](d, 0.95) == 20.0
+    assert NOISE_ESTIMATORS["quantile"](d, 0.95) < 20.0
+    # the adopted rule must sit above the quantile on a right-skewed sample,
+    # which is what buys the lower false-accept rate
+    assert NOISE_ESTIMATORS["mean_plus_3sd"](d, 0.95) > NOISE_ESTIMATORS[
+        "quantile"
+    ](d, 0.95)
+
+
+def test_unknown_noise_estimator_is_rejected_loudly():
+    """A typo in the gate rule must fail the run, not silently pick a default."""
+    import pytest as _pytest
+    from afd.evaluation.harness import HarnessConfig
+
+    with _pytest.raises(ValueError, match="unknown noise_estimator"):
+        HarnessConfig(noise_estimator="quantile_0.95")  # the old label, not a key

@@ -144,6 +144,18 @@ def precision_at_capacity(
     return float(np.sum(y_true[top] > 0) / k)
 
 
+# Rules for turning |delta| over null features into the accept bar. Compared
+# under a pre-registered rule in experiments/band_recall_check.py; the winner
+# is the default in HarnessConfig. Kept as a table so an old run can be
+# reproduced by name rather than by editing code.
+NOISE_ESTIMATORS: dict[str, Any] = {
+    "quantile": lambda d, q: float(np.quantile(d, q)),
+    "max": lambda d, q: float(np.max(d)),
+    "mean_plus_2sd": lambda d, q: float(np.mean(d) + 2.0 * np.std(d, ddof=1)),
+    "mean_plus_3sd": lambda d, q: float(np.mean(d) + 3.0 * np.std(d, ddof=1)),
+}
+
+
 @dataclass
 class HarnessConfig:
     n_seeds: int = 3
@@ -157,6 +169,22 @@ class HarnessConfig:
     # Verdict thresholds. min_snr is applied to |delta_mean| / stderr(delta).
     min_snr: float = 2.0
     noise_quantile: float = 0.95
+
+    # How null deltas become the accept bar. Changed from "quantile" to
+    # "mean_plus_3sd" on 2026-08-07 by the pre-registered rule in
+    # experiments/band_recall_check.py (DESIGN.md item 14).
+    #
+    # EVERY NUMBER MEASURED BEFORE THAT DATE USED "quantile". The bar moved,
+    # so accept decisions moved with it, and results either side of the change
+    # are not comparable. Set noise_estimator="quantile" to reproduce an old
+    # run; do not mix the two in one comparison.
+    #
+    # Why: with n_null=8 the sample 0.95 quantile lands near the population's
+    # 88th percentile, so the old bar admitted 14.6% of held-out null features
+    # on IEEE. mean+3sd admits 3.1%. Measured cost in expected recall over ten
+    # held-out oracle seeds: 0.829 -> 0.790, a 4.6% relative loss against a
+    # pre-registered allowance of 10%.
+    noise_estimator: str = "mean_plus_3sd"
     cache_baseline: bool = True
 
     # Which metric drives deltas, the noise band and the verdict. "auc" or
@@ -168,6 +196,11 @@ class HarnessConfig:
     def __post_init__(self) -> None:
         if self.metric not in ("auc", "precision"):
             raise ValueError(f"unknown metric {self.metric!r}")
+        if self.noise_estimator not in NOISE_ESTIMATORS:
+            raise ValueError(
+                f"unknown noise_estimator {self.noise_estimator!r}; "
+                f"choose from {sorted(NOISE_ESTIMATORS)}"
+            )
         self.capacities = tuple(sorted(set(self.capacities) | {self.review_capacity}))
         if not 0.0 < self.review_capacity < 1.0:
             raise ValueError("review_capacity must be a share in (0, 1)")
@@ -667,7 +700,8 @@ class EvalHarness:
                     "snr": res.snr,
                 }
             )
-        band = float(np.quantile(deltas, self.config.noise_quantile))
+        estimator = NOISE_ESTIMATORS[self.config.noise_estimator]
+        band = float(estimator(deltas, self.config.noise_quantile))
         self._noise_deltas = deltas
         self._noise_band = band
         self._noise_band_ci = self._band_interval(deltas)
@@ -687,7 +721,10 @@ class EvalHarness:
         rng = np.random.default_rng(0)
         arr = np.asarray(deltas)
         draws = rng.choice(len(arr), size=(2000, len(arr)), replace=True)
-        bars = np.quantile(arr[draws], self.config.noise_quantile, axis=1)
+        estimator = NOISE_ESTIMATORS[self.config.noise_estimator]
+        bars = np.array(
+            [estimator(row, self.config.noise_quantile) for row in arr[draws]]
+        )
         lo, hi = np.percentile(bars, [2.5, 97.5])
         return (float(lo), float(hi))
 

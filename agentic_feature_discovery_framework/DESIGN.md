@@ -487,6 +487,61 @@ candidate may lose more planted features than `quantile_0.95` does — and repor
 the recall cost beside the false-accept gain instead of treating recall as a
 pass/fail gate. Its own pre-registration required.
 
+## The accept gate changed on 2026-08-07. Read this before comparing any two runs.
+
+Item 14, pre-registered at `37de0c1` and run once. **The rule said adopt, and
+`mean_plus_3sd` is now the default estimator.**
+
+| Estimator | Expected recall (10 fresh seeds) | vs incumbent | IEEE false-accept |
+|---|---:|---:|---:|
+| quantile 0.95 (old) | 0.829 ± 0.096 | 1.000 | 0.146 |
+| max | 0.815 ± 0.087 | 0.983 | 0.122 |
+| mean + 2 sd | 0.806 ± 0.089 | 0.972 | 0.082 |
+| **mean + 3 sd (new)** | **0.790 ± 0.087** | **0.954** | **0.031** |
+
+The bar now admits **1 worthless feature in 32 instead of 1 in 7**, and costs
+**4.6% of expected recall** against a pre-registered allowance of 10%.
+
+### What this invalidates
+
+**Every number measured before 2026-08-07 used the old bar.** The 5-seed IEEE
+deployable result (+0.00451 ± 0.00208), the 26-seed oracle variance
+(+0.03622 ± 0.01562), the item 8 arms, every accepted-feature list in this
+file — all of them were produced under `quantile`. Accept decisions moved, so
+results either side of the change **are not comparable**. Set
+`noise_estimator="quantile"` to reproduce an old run; never mix the two in one
+comparison.
+
+### My prediction was wrong, and the reason is the interesting part
+
+The pre-registration recorded: *"I expect `mean_plus_3sd` to fail the
+constraint. `count_by(combine(...))` is one of four planted features, so losing
+it outright costs 0.25 of recall and the 0.90 bar allows 0.10."*
+
+It cost 0.046, not 0.25. The arithmetic was right and the premise was wrong:
+**the incumbent was not finding that feature either.** Its expected recall is
+0.829, not 1.0 — on four of the ten seeds every estimator including the old one
+floors at 0.750, which is exactly 3 of 4 planted features. The delta for
+`count_by(combine(card_id, addr_id))` runs 0.000291 to 0.002921 across seeds
+against null medians of 0.000307 to 0.000938. It is at the noise floor, and it
+was already mostly lost.
+
+So the trade was never "precision against that feature". It was "precision
+against a feature nobody was reliably finding anyway", which is a much better
+trade and is not what I predicted. This is the second time in two days that a
+mechanism which sounded obvious — the substring argument in item 6, the 0.25
+arithmetic here — turned out to rest on an unchecked premise.
+
+### What this does not fix
+
+The gate is still the binding constraint on discovery at these effect sizes,
+and tightening it made that slightly worse, not better. Expected recall is
+**0.79**: roughly one planted feature in five is invisible to this loop on the
+oracle, and the framework has never reported that. It is not a property of the
+estimator — the old bar scored 0.83 — but of a noise floor comparable to the
+weakest planted effect. Raising `n_null` attacks it directly and is priced
+(item 7): CV 0.15 needs n_null = 15, CV 0.10 needs 41.
+
 ## How stable is a single run? It is not.
 
 Runs of 2026-08-06. This is the most consequential measurement in this file and
@@ -906,17 +961,26 @@ independent review agent.
     / 0.072 / 0.020), so the estimators are well ordered; the decision rule was
     the broken part. Not re-run. See Part 3.
 
-14. **Fix item 13's rule, then re-decide the estimator.** The constraint was
-    absolute — all planted features must survive — and was written without
-    checking that the incumbent meets it. It does not: on oracle seed 2 the
-    current gate rejects `count_by(combine(card_id, addr_id))`, a genuinely
-    planted feature. Constrain relative to the incumbent instead (no candidate
-    may lose more planted features than `quantile_0.95`) and report the recall
-    cost beside the false-accept gain rather than as a gate. This is now
-    entangled with a larger finding: at these effect sizes the bar, not the
-    planner, is the binding constraint on discovery. Needs its own
-    pre-registration. Raising `n_null` remains the alternative and is priced:
-    CV 0.15 needs n_null = 15, CV 0.10 needs 41.
+14. ~~**Fix item 13's rule, then re-decide the estimator.**~~ **Done; the
+    gate changed.** Pre-registered at `37de0c1`, run once, rule returned ADOPT.
+    `mean_plus_3sd` is now the default: IEEE false-accept 0.146 -> 0.031,
+    expected recall 0.829 -> 0.790 over ten held-out seeds, against a 10%
+    allowance. **All earlier numbers used the old bar and are not comparable.**
+    See Part 3.
+
+15. **Re-measure the headline numbers under the new gate.** The IEEE deployable
+    result and the oracle variance were both measured under `quantile` and no
+    longer describe what the loop does. Five IEEE causal seeds and enough
+    oracle seeds to re-estimate the variance. This is bookkeeping forced by
+    item 14, not a new question, and until it is done the project has no
+    current headline number.
+
+16. **Raise `n_null`, or otherwise lower the noise floor.** Expected recall is
+    0.79 on the oracle: roughly one planted feature in five is invisible, and
+    that is a property of the noise floor rather than of the estimator. It is
+    the binding constraint on discovery at these effect sizes and attacks the
+    thing item 13 exposed. Priced in item 7: CV 0.15 needs n_null = 15, CV 0.10
+    needs 41.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes, none tried: average precision over a range

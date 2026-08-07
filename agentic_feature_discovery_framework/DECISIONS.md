@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**49 entries: 35 git-backed, 14 recalled.** Entries are
+**50 entries: 36 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -865,6 +865,42 @@ a pattern worth a check rather than a resolution to be careful.
 **Trigger:** Noticed while editing, not by any check.
 **Reversible?:** N/A.
 **Source:** conversation 2026-08-07, recalled — no artifact beyond the commit
+
+## 2026-08-07 — The accept gate moves to mean+3sd, against my own prediction
+
+**Context:** Item 13's rule was unsatisfiable and returned KEEP without
+deciding anything. Item 14 rebuilt it: constrain relative to the incumbent, and
+hinge the free parameter on expected recall — the one quantity that had not
+been read — because the IEEE false-accept rates were already known and any
+threshold on those would pick the winner deterministically.
+**Chose:** Follow the rule. It returned ADOPT, so `mean_plus_3sd` is now the
+default estimator: IEEE false-accept 0.146 -> 0.031, expected recall
+0.829 -> 0.790 over ten held-out oracle seeds, against a pre-registered 10%
+allowance. The old rule stays reachable as `noise_estimator="quantile"` so
+pre-change runs remain reproducible.
+**Rejected:** Declining to adopt because the prediction was wrong. My
+pre-registration expected `mean_plus_3sd` to fail, and overriding a
+pre-registered rule because the outcome surprised me is the mirror image of the
+failure the rule exists to prevent — it would make every future
+pre-registration theatre. Also rejected: adopting `mean_plus_2sd` as a
+compromise, which no rule selected and which would have been a preference
+applied after seeing the frontier.
+**Trigger:** Measurement, under a rule fixed in advance and committed at
+`37de0c1`.
+
+The prediction failed for a reason worth keeping. I argued that losing
+`count_by(combine(...))` costs 0.25 of recall against a 0.10 allowance. The
+arithmetic was right and the premise was not: the incumbent's expected recall
+is 0.829, not 1.0, and on four of ten seeds every estimator floors at exactly
+0.750. That feature sits at the noise floor — delta 0.000291 to 0.002921
+against null medians 0.000307 to 0.000938 — and was already mostly lost. The
+trade was never "precision against that feature" but "precision against a
+feature nobody was reliably finding".
+
+**Reversible?:** One config field. But every number in DESIGN.md predating
+2026-08-07 was measured under the old bar and is not comparable to anything
+measured after, which is why item 15 exists.
+**Source:** `37de0c1` (pre-registration), `experiments/band_recall_check.py`
 
 ---
 
