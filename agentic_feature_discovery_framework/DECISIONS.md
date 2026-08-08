@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**57 entries: 43 git-backed, 14 recalled.** Entries are
+**58 entries: 44 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -1135,6 +1135,44 @@ the check usually costs minutes and the build usually costs hours.**
 precision` still works, and the two refutations are arithmetic, so no future
 run can overturn them.
 **Source:** `experiments/gate_metric_premises.py`, DESIGN.md Part 3 and item 12
+
+## 2026-08-08 — Item 11 split by blocker; the arm set must be declared before the holdout is served
+
+**Context:** Item 11 named five external baselines as one job. Four of the five
+cannot run in this environment, for three unrelated reasons, and none of that
+was known before checking.
+**Chose:** Install the one that works (OpenFE, with matplotlib, which it
+imports without declaring), record the other four with their specific
+blockers, and build the holdout guard any comparison needs first:
+`take_holdout_for(arms)` pins the arm names before the fold is served and
+`confirm_arms` refuses to report a different set.
+**Rejected:** Downgrading setuptools to below 81 for featuretools, and
+downgrading numpy below 2 and pandas below 3 for AutoFeat. The second would
+move every measured number in the project; neither is a thing to do unattended
+for a baseline. Also rejected: giving each arm its own protocol object, which
+passes the existing single-use guard and is exactly the loophole — score afd,
+read the number, then decide to add OpenFE.
+**Trigger:** Roadmap item 11.
+
+**Two premises of my own were wrong before any of this was written down.** I
+reported the install channel as blocked on a 90-second `pip download` timeout;
+the network is merely slow, and the same command finished in about 200s. And I
+asserted that featuretools pins `pandas<3`; its metadata says `pandas>=2.0.0`
+with no upper bound, and the real blocker is an entirely different one
+(`pkg_resources`). Both were stated with enough confidence to act on. The
+correction cost two curl calls.
+
+Package metadata is also not enough on its own: openfe's undeclared matplotlib
+import and featuretools' `pkg_resources` are both invisible until you import
+the module. Feasibility claims about a dependency need an import, not a
+requires_dist.
+
+**Reversible?:** `pip uninstall openfe matplotlib` and the protocol methods are
+additive — `take_holdout` is unchanged, `declared_arms` is None for every
+single-arm CLI run, and a test asserts that. The install changed no existing
+package version; verified by `pip install --dry-run` before running it.
+**Source:** `afd/evaluation/protocol.py`, `tests/test_arm_declaration.py`,
+DESIGN.md item 11
 
 ## Known gaps in this log
 

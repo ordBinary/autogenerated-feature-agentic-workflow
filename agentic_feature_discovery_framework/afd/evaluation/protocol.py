@@ -24,6 +24,7 @@ deterministic given a seed. No model, no metric, no data -- only indices.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -38,6 +39,20 @@ class HoldoutExhausted(RuntimeError):
     This is not a recoverable condition. If you hit it, the correct response is
     to start a new run, not to reset the counter -- the second look is exactly
     the thing that turns an honest estimate into a selected one.
+    """
+
+
+class ArmSetMismatch(RuntimeError):
+    """Raised when the arms scored are not the arms that were declared.
+
+    A baseline comparison scores several arms on one holdout. The danger is not
+    the second `take_holdout` call -- that is already blocked -- it is running
+    afd, reading its number, and *then* deciding to add OpenFE. Every arm is
+    scored once, every rule is obeyed, and the comparison is still selected,
+    because the arm set was chosen with a result in hand.
+
+    So the arm names are fixed before the fold is handed over, and the runner
+    must report back the same set. Adding, dropping or renaming one raises.
     """
 
 
@@ -77,6 +92,9 @@ class BaseProtocol:
 
     def __init__(self) -> None:
         self.holdout_uses: int = 0
+        # Arm names declared by `take_holdout_for`. None for an ordinary
+        # single-arm run, which is every run the CLI makes.
+        self.declared_arms: tuple[str, ...] | None = None
 
     # -- subclass contract --------------------------------------------------
 
@@ -123,6 +141,50 @@ class BaseProtocol:
         fold = self._build_holdout(time, y)
         self.holdout_uses += 1
         return fold
+
+    def take_holdout_for(
+        self,
+        arms: Sequence[str],
+        time: np.ndarray | None = None,
+        y: np.ndarray | None = None,
+    ) -> Fold:
+        """Consume the single holdout use on behalf of a DECLARED set of arms.
+
+        For baseline comparisons (DESIGN.md item 11), where several feature
+        generators are scored against each other on one holdout. The single-use
+        counter still applies -- one call, for all arms at once.
+
+        Declaring the arms here is the part that matters. `take_holdout` alone
+        does not stop the failure this guards: score afd, look at the number,
+        decide to add OpenFE, hand the second arm a fresh protocol object. Every
+        individual rule is kept and the comparison is still chosen after the
+        fact. Pinning the names before the fold is served makes that impossible
+        to do quietly, and `confirm_arms` makes it impossible to do at all.
+        """
+        names = tuple(sorted(set(arms)))
+        if len(names) < 2:
+            raise ValueError("a comparison needs at least two arms")
+        fold = self.take_holdout(time, y)
+        self.declared_arms = names
+        return fold
+
+    def confirm_arms(self, scored: Sequence[str]) -> None:
+        """Assert the arms actually scored are the arms declared. Raises if not.
+
+        Call this after scoring and before reporting. It is the enforcement
+        half of `take_holdout_for`: without it the declaration is a comment.
+        """
+        if self.declared_arms is None:
+            raise ArmSetMismatch(
+                "no arms were declared; call take_holdout_for() before scoring"
+            )
+        got = tuple(sorted(set(scored)))
+        if got != self.declared_arms:
+            raise ArmSetMismatch(
+                f"declared arms {self.declared_arms} but scored {got}. "
+                "The arm set must be fixed before the holdout is served; "
+                "changing it after a result is visible is selection."
+            )
 
 
 # ---------------------------------------------------------------------------

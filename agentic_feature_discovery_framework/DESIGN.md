@@ -1495,9 +1495,35 @@ independent review agent.
     Before running it: `pip install anthropic` and an API key are still
     required, and the run should be pre-registered like any other — what
     result would count as the LLM arm failing, written down first.
-11. **Integrate external baselines** — OpenFE, AutoFeat, featuretools/DFS,
-    CAAFE, LLM-FE. Without them this is internally valid but not comparable to
-    published work.
+11. **Integrate external baselines.** The premise stands — without them this is
+    internally valid and not comparable to published work. What was wrong was
+    treating five tools as one job. **They have three different blockers, and
+    only one of the five is actually runnable here.**
+
+    | Baseline | State | Blocker |
+    |---|---|---|
+    | **OpenFE** | **installed, runs** | none — 1257 candidates in 40s on 20k rows |
+    | featuretools/DFS | blocked | imports `pkg_resources`, removed in setuptools 81+ |
+    | AutoFeat | blocked | requires `numpy<2`, `pandas<3`; we run 2.5 / 3.0 |
+    | CAAFE | blocked | needs an LLM API key — same money gate as item 10 |
+    | LLM-FE | blocked | same |
+
+    featuretools needs a setuptools downgrade; AutoFeat needs numpy and pandas
+    downgraded, which would move every number in this file. Neither is worth
+    doing unattended. Verified from package metadata and by importing, not
+    assumed — the first two guesses about this environment (that the network
+    was blocked, and that featuretools pinned `pandas<3`) were both wrong.
+
+    **The design blocker is the holdout, and it is now handled.** N baselines
+    means N holdout scorings, and `take_holdout` raises on the second. The
+    guard as it stood did not stop the failure a comparison actually invites:
+    score afd, read the number, then decide to add OpenFE with a fresh
+    protocol object. Every rule kept, comparison still selected.
+    `take_holdout_for(arms)` fixes the arm names before the fold is served and
+    `confirm_arms` refuses to report if the set changed. Adding a winner or
+    dropping a loser now raises.
+
+    Next: the afd-vs-OpenFE comparison at equal delivered feature count.
 
 ## Known threats to validity
 
