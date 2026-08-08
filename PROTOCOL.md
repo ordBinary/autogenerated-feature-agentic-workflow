@@ -173,6 +173,24 @@ If that distinction is being used to justify a third or fourth revision, it has
 become a loophole. One analytic fix before the shot is a correction; a habit of
 them is tuning with extra steps.
 
+**The disguised re-run: a successor item that narrows the previous rule to the
+part that passed.** This is Rule 7 broken in a form that does not look like
+tuning at all. Item 18 pre-registered two constraints; the absolute one failed
+and the relative one passed. Item 19 was then opened as "re-decide with a
+relative rule and more seeds" — a fresh item, a fresh pre-registration, a
+larger and better-powered design, and a verdict effectively fixed in advance,
+because the surviving rule is the one the data already satisfied.
+
+Nothing about that reads as a re-run. It reads as doing the measurement
+properly, and it arrives with a real power calculation attached.
+
+**The check, before opening any successor to a failed experiment:** write down
+which constraint failed and which passed. If the successor keeps only the ones
+that passed, or moves a threshold to the side the point estimate landed on, it
+is a re-run and Rule 7 forbids it. A successor is legitimate when it changes
+the endpoint for a reason that was stated *before* the result, or when the
+owner signs off on the change with the selection risk stated plainly.
+
 ---
 
 ## 4. What counts as unresolved

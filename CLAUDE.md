@@ -253,11 +253,24 @@ three times in one session:
   justify changing it were measured on the oracle and have been read. That is
   item 13.
 
+**Done 2026-08-08: the fold count, and a near miss on the outer loop.** More
+folds lower the bar (0.782×) and raise oracle recall 0.792 → 0.890 at 2× the
+fits (item 17), but the gain is not free — the null distribution gets
+heavier-tailed and the false-accept rate rises 0.0448 → 0.0580 (item 18).
+`n_folds` **stays at 3**.
+
+Then item 19 was opened to "re-decide with a relative rule and more seeds". Item
+18 had pre-registered two constraints; the absolute one failed and **the
+relative one passed**. So that successor was the failed rule dropped and the
+passing one kept, with the verdict fixed before any seed was spent. **It is
+deferred, not costed** — see item 19 and PROTOCOL.md Rule 7. Do not run it
+without owner sign-off or an endpoint chosen before the result.
+
 **Read the items sceptically.** Several were written from a plausible mechanism
 rather than a measurement, and the cheap check usually costs minutes. Measure
 the premise before building the fix.
 
-**Next step: item 10, the LLM arm. It is unblocked and costed at 23 seeds per
+**Next step: item 10, the LLM arm. It is unblocked and costed at 17 seeds per
 arm.** The blocker was never irreducible variance; it was an n = 5 estimate
 whose own CI was 0.60x-2.87x. The plain oracle is **+0.03299 ± 0.01642** at
 n = 26, and 17 seeds per arm resolve half a run's gain under the current gate

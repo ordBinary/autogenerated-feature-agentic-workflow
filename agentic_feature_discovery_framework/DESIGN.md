@@ -768,9 +768,10 @@ three attempts. The pre-registration binds — the verdict is KEEP and it stands
 — but the honest reading is *unresolved*, decided by which side of a threshold
 a point estimate happened to land on.
 
-Costed for a successor: **23 seeds** to resolve 0.058 against the 0.05
-threshold, **13 seeds** to resolve the 3-vs-6 difference. Both are affordable;
-neither was computed in advance, which is the whole problem.
+A successor would need **23 seeds** to resolve 0.058 against the 0.05 threshold
+and **13** to resolve the 3-vs-6 difference. Both are affordable; neither was
+computed in advance, which is the whole problem. **But affordable is not the
+same as permitted — see the note under item 19 before running it.**
 
 ### What stands regardless
 
@@ -783,9 +784,15 @@ neither was computed in advance, which is the whole problem.
 
 The lesson is narrower than "check your power": both item 13 and item 18 wrote
 a *threshold* where the decision needed a *comparison*. A relative constraint —
-item 14's form — cannot be unsatisfiable and cannot straddle its own noise. Two
-of the three rules that used absolute thresholds failed; the one relative rule
-worked.
+item 14's form — cannot be unsatisfiable and cannot straddle its own noise.
+
+**One qualification on that lesson, because it is itself a selection effect.**
+Item 18 carried both forms, and the relative one passed. Saying "the relative
+rule worked" partly means "the relative rule is the one that let the answer
+through", which is not evidence about its design. **Item 14 is the only clean
+support for the claim.** The argument for relative constraints stands on what
+they cannot do — be unsatisfiable, or straddle their own noise — not on their
+record here, which is one clean case and one contaminated one.
 
 ## How stable is a single run? It is not.
 
@@ -1248,13 +1255,37 @@ independent review agent.
     inside that estimate's 95% CI (0.0439-0.0722), so the design could not
     resolve its own bar. Verdict stands, reading is *unresolved*. See Part 3.
 
-19. **Re-decide the fold count with a relative rule and enough seeds.** Costed:
-    23 seeds to resolve 0.058 against 0.05, 13 to resolve the 3-vs-6 difference.
-    Use a constraint relative to the incumbent, as in item 14 — two of the three
-    absolute-threshold rules tried so far failed, one unsatisfiable (item 13)
-    and one straddling its own noise (item 18), while the single relative rule
-    worked. The prize is real and worth the seeds: recall 0.792 -> 0.890 at 2x
-    the fits, against a false-accept cost somewhere near +0.013.
+19. **Re-decide the fold count with a relative rule.** ~~Costed at 23 seeds.~~
+    **DEFERRED, and the reason is the finding.** I opened this item hours after
+    item 18 returned KEEP, and did not notice what I was proposing.
+
+    Item 18 pre-registered **two** constraints. The absolute one failed
+    (0.0580 against 0.05). **The relative one passed** (0.0580 <= 1.5 x 0.0448
+    = 0.0672). So "re-decide with a relative rule" is not a new experiment. It
+    is dropping the constraint that failed and keeping the constraint that
+    passed, and the verdict is close to determined before any seed is spent —
+    the observed ratio is 1.29 against a bar of 1.5, and more seeds tighten it
+    *under* the bar, not over.
+
+    That is choosing the rule after seeing which rule the data satisfies. It is
+    the exact outer-loop failure PROTOCOL.md exists to prevent, it would have
+    produced a clean-looking pre-registration and a real number, and no test in
+    this repository would have caught it. **The pattern to recognise: a
+    successor item that narrows the previous item's rule to the part that
+    passed.**
+
+    Running this needs one of two things, not more seeds:
+    * **owner sign-off**, with the above stated plainly — the fold count is
+      genuinely worth 12 points of recall and the owner may judge the cost
+      acceptable; or
+    * **a different endpoint that was not chosen after the fact** — for
+      example expected true accepts minus expected junk accepts per run, which
+      prices recall and false accepts against each other instead of gating on
+      either alone. It has the same problem in weaker form, so it needs to be
+      argued before it is run, not after.
+
+    `n_folds` stays at 3 in the meantime. That is the incumbent, and no
+    measurement has displaced it.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes, none tried: average precision over a range
@@ -1291,13 +1322,19 @@ independent review agent.
 ## The actual experiment
 
 10. **Run the LLM arm** against the control arm at equal evaluation budget.
-    **Unblocked, and costed: 23 seeds per arm.**
+    **Unblocked, and costed: 17 seeds per arm.**
 
     The block was never that the variance was irreducible — it was that the
-    variance was measured at n = 5, where the sd's own CI is 0.60x-2.87x. At
-    n = 26 the plain oracle gives **+0.03622 ± 0.01562**, and 23 seeds per arm
-    resolve half a whole run's gain (0.0135). At ~2.5 min a synthetic run that
-    is about two hours per arm. Unpaired: the arms correlate at −0.48.
+    variance was measured at n = 5, where the sd's own CI is 0.60x-2.87x. Under
+    the current gate the plain oracle gives **+0.03299 ± 0.01642** at n = 26,
+    and **17 seeds per arm** resolve half a whole run's gain (0.0165). At
+    ~2.5 min a synthetic run that is about 45 minutes per arm. Unpaired: the
+    arms correlate at −0.48.
+
+    The 23-seed figure quoted before the gate change is superseded. It is kept
+    in the item 8 and item 15 sections above as what was true then; the seed
+    count fell because the target moved with the mean, not because anything got
+    more precise.
 
     Item 8 did not deliver the variance reduction that was supposed to unblock
     this. It did not need to. See Part 3.

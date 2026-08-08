@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**54 entries: 40 git-backed, 14 recalled.** Entries are
+**55 entries: 41 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -1028,6 +1028,41 @@ difference.
 `experiments/fold_false_accept_check.py`
 
 ---
+
+## 2026-08-08 — Item 19 deferred: the successor I wrote was the failed rule dropped
+
+**Context:** Item 18 pre-registered two constraints on the 6-fold false-accept
+rate: absolute (<= 0.05) and relative (<= 1.5x the 3-fold rate). The absolute
+one failed at 0.0580; **the relative one passed**, 0.0580 against 0.0672. Hours
+later I opened item 19 as "re-decide the fold count with a relative rule and
+enough seeds", costed at 23 seeds, and did not notice what I had written.
+**Chose:** Defer item 19 and record the reason as a finding. Add the pattern to
+PROTOCOL.md Rule 7 as "the disguised re-run". `n_folds` stays at 3.
+**Rejected:** Running it at 23 seeds. The proposal keeps only the constraint the
+data already satisfied, and more seeds tighten the observed ratio of 1.29
+*under* the 1.5 bar rather than over it, so the verdict is close to determined
+before the first fit. That is choosing the rule after seeing which rule passes.
+Also rejected: deleting item 19 quietly, which would have removed the evidence
+that this nearly happened.
+**Trigger:** Review of my own roadmap entry, prompted by consulting the advisor
+before starting work on it. Not a measurement — nothing new was run.
+
+What makes this worth an entry is that it does not look like tuning. It has a
+new item number, its own pre-registration, a power calculation, and a larger
+design than the experiment it follows. Every visible signal says "doing it
+properly". The rule that catches it is mechanical: **before opening a successor
+to a failed experiment, write down which constraint failed and which passed; if
+the successor keeps only the ones that passed, it is a re-run.**
+
+One consequence for the write-up: the lesson recorded the previous day — that
+relative constraints work and absolute ones failed 2 of 3 — is itself partly a
+selection effect, since item 18's relative rule "worked" in the sense that it
+passed. Item 14 is the only clean support. DESIGN.md Part 3 now says so.
+
+**Reversible?:** Yes and cheaply — the deferral is a paragraph, and the owner
+can authorise the run. The prize is real: 12 points of oracle recall. What
+cannot be undone is running it first and arguing about it afterwards.
+**Source:** DESIGN.md item 19, PROTOCOL.md Rule 7
 
 ## Known gaps in this log
 
