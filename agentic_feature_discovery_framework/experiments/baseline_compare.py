@@ -119,7 +119,7 @@ T_BAR = 2.0
 ARMS = ("afd", "base", "openfe")
 
 
-def discover(frame, spec, y, seed, iterations, evaluations):
+def discover(frame, spec, y, seed, iterations, evaluations, token):
     """Run the framework, without letting it score the holdout."""
     from afd.agents.critic import RuleCritic
     from afd.agents.planner import TemplatePlanner
@@ -139,7 +139,11 @@ def discover(frame, spec, y, seed, iterations, evaluations):
         frame=frame,
         spec=spec,
         harness=harness,
-        store=MemoryStore(f"runs/baseline_compare/mem_{seed}"),
+        # Unique per invocation, not per seed. Invariant 7: a memory store
+        # reused across runs of the SAME seed makes the second run reject
+        # everything the first tried. That is not hypothetical -- a smoke run
+        # left `mem_0` behind and the next run of seed 0 accepted nothing.
+        store=MemoryStore(f"runs/baseline_compare/{token}/mem_{seed}"),
         planner=TemplatePlanner(seed=seed, exclude_ops=WINDOW_OPS),
         critic=RuleCritic(),
         budget=Budget(max_iterations=iterations, max_evaluations=evaluations),
@@ -167,7 +171,7 @@ def fit_auc(X, y, dev, ho, seed):
     return float(np.mean(out))
 
 
-def run_seed(seed, args):
+def run_seed(seed, args, token):
     import pandas as pd
     import polars as pl
 
@@ -180,7 +184,7 @@ def run_seed(seed, args):
     y = frame[spec.target].to_numpy().astype(np.int8)
 
     t0 = time.time()
-    exprs = discover(frame, spec, y, seed, args.iterations, args.evaluations)
+    exprs = discover(frame, spec, y, seed, args.iterations, args.evaluations, token)
     afd_s = time.time() - t0
     k = len(exprs)
     if k == 0:
@@ -280,6 +284,7 @@ def main() -> int:
     p.add_argument("--score-only", action="store_true")
     args = p.parse_args()
     warnings.filterwarnings("ignore")
+    token = f"{int(time.time())}"
 
     try:
         rows = json.load(open(args.out))["rows"]
@@ -291,7 +296,7 @@ def main() -> int:
         for seed in range(args.seeds):
             if seed in done:
                 continue
-            r = run_seed(seed, args)
+            r = run_seed(seed, args, token)
             rows.append(r)
             json.dump({"rows": rows}, open(args.out, "w"), indent=2)
             print(f"seed {seed}: k={r['k']}  afd {r['afd']:+.5f}  "
