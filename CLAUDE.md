@@ -217,8 +217,16 @@ every fit at 0.5/1/2% and reported beside AUC, and `--metric precision` works.
 It cannot drive the accept gate: its noise band is wider than the effects it
 judges, on the oracle and on IEEE-CIS both. The gate stays on AUC. The question
 behind the idea — does AUC credit ranking no one acts on? — is still open,
-because the measurement is not precise enough to answer it. DESIGN.md Part 4
-item 12 lists the three untried fixes.
+because the measurement is not precise enough to answer it.
+
+**Two of item 12's three named fixes are now dead on arithmetic, at no cost in
+fits.** An expected-cost function at a fixed cut is an affine map of
+precision@k, so snr is identical for every benefit/cost pair (deviation
+1.3e-13). "Raise n_seeds for the precision reading only, since scoring is free"
+is false: scoring is free, `n_seeds` buys fits. Only averaging over a range of
+capacities survives, untried. **Do not substitute repairs for the dead two** —
+the obvious ones were thought of after seeing which candidates the arithmetic
+killed, so they need their own pre-registration.
 
 **Done and unresolved: item 8, a cardinality-aware prior over group keys.**
 Built, pre-registered, run at 26 seeds per arm against decoy keys. sd ratio
@@ -267,6 +275,27 @@ relative one passed**. So that successor was the failed rule dropped and the
 passing one kept, with the verdict fixed before any seed was spent. **It is
 deferred, not costed** — see item 19 and PROTOCOL.md Rule 7. Do not run it
 without owner sign-off or an endpoint chosen before the result.
+
+**Done 2026-08-08: item 9, bounded-lookback ops — built, measured, withheld.**
+Five rolling-window ops are in `afd/dsl.py` and are kept OUT of the default op
+set by `exclude_ops=WINDOW_OPS` in the CLI; adopting them is deleting one line.
+At proposal level over 60 seeds the five-signal hit rate moved 0.357 → 0.383,
+t = 1.05 against a bar of 2 — unresolved. Dilution of the existing signals is
+undetectable (ratio 0.972); what binds is that 14% of proposals reach the
+family and scatter over 27.9 distinct forms per run, because each op carries a
+four-value window size. **n = 60 was chosen because proposals are free, not
+from a power calculation; the effect needs 218.** Cheap does not mean
+sufficient.
+
+**In progress 2026-08-08: item 11, the first external baseline.** OpenFE is
+installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each blocked
+for a different reason (see item 11 for the matrix). The holdout now serves a
+**declared arm set** — `take_holdout_for(arms)` plus `confirm_arms` — because
+the old guard did not stop the real failure: score afd, read the number, then
+add OpenFE with a fresh protocol object. If `experiments/baseline_compare.json`
+exists but DESIGN.md has no result section, the run did not finish; the
+pre-registration is `453e94b` and one shot means it is not re-run with a
+different rule.
 
 **Read the items sceptically.** Several were written from a plausible mechanism
 rather than a measurement, and the cheap check usually costs minutes. Measure
