@@ -68,6 +68,16 @@ class LoopConfig:
     late_stage_threshold: float = 0.8  # fraction of eval budget consumed
     recalibrate_every: int = 5  # iterations between noise recalibration
     runs_dir: str = "runs"
+    # Score the holdout at the end of the run. True for every CLI run -- the
+    # holdout number is the point of a run.
+    #
+    # Set False ONLY when something downstream will score the same holdout
+    # rows itself, and set it there rather than reading twice. A baseline
+    # comparison (DESIGN.md item 11) scores several arms on one holdout via
+    # `take_holdout_for`; letting the discovery run also score it would read
+    # the same rows twice per seed, which is invariant 1 broken across two
+    # objects instead of within one.
+    score_holdout: bool = True
 
 
 @dataclass
@@ -393,7 +403,11 @@ class Orchestrator:
         report.rejections = dict(counts)
 
         # The honest number. Scored once; the protocol enforces that.
-        if self.state.accepted:
+        if not self.config.score_holdout:
+            report.holdout = {
+                "note": "holdout scoring disabled; a caller scores these rows"
+            }
+        elif self.state.accepted:
             try:
                 report.holdout = self.harness.score_holdout(self.state.accepted)
             except Exception as e:
