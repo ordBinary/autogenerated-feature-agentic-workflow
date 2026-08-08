@@ -725,6 +725,68 @@ That is a defect in the experiment, not a caveat about it. Item 18 must measure
 the false-accept rate before any fold count is adopted, and the script should
 store its pools so this is answerable without re-running.
 
+## Is the fold recall gain free? No — and my rule could not tell.
+
+Item 18, pre-registered at `94aabcc`. Six oracle seeds, null pools stored this
+time.
+
+| | 3 folds | 6 folds |
+|---|---:|---:|
+| False-accept rate | 0.0448 (sd 0.0196) | **0.0580** (sd 0.0135) |
+| Null distribution skew | +0.882 | **+1.060** |
+
+**Verdict under the pre-registered rule: KEEP `n_folds=3`.** Constraint 1
+(≤ 0.05 absolute) failed at 0.0580; constraint 2 (≤ 1.5× the 3-fold rate)
+passed. Not re-run.
+
+### The mechanism question is answered, and the answer is no
+
+The reason to expect the recall gain would be free was scale-equivariance: if
+the 6-fold null distribution were the 3-fold one times a constant,
+`mean + 3 sd` would scale with it and admit the same share. **The shape
+changed** — skew rose from +0.882 to +1.060, so the null distribution is
+heavier-tailed at 6 folds and a mean-plus-sd bar sits relatively lower in it.
+
+So item 17's recall gain of 0.792 → 0.890 is **not free**. Part of it is the
+bar failing to keep up with a heavier tail. How much is unresolved, below.
+
+### The rule failed on a threshold its own design cannot resolve
+
+| | Estimate | 95% CI |
+|---|---:|---|
+| 3 folds | 0.0448 | 0.0242 – 0.0653 |
+| 6 folds | 0.0580 | 0.0439 – 0.0722 |
+
+**The 0.05 threshold sits inside the 6-fold interval.** The measurement cannot
+tell whether the true rate is above or below the bar it was judged against. The
+6-vs-3 difference is +0.0133 with se 0.0097, t = 1.37 — also unresolved.
+
+**I set an absolute threshold without checking the design could resolve it.**
+That is the same class of error as item 13, where the constraint was
+unsatisfiable, and it is now the second rule-design failure in this area out of
+three attempts. The pre-registration binds — the verdict is KEEP and it stands
+— but the honest reading is *unresolved*, decided by which side of a threshold
+a point estimate happened to land on.
+
+Costed for a successor: **23 seeds** to resolve 0.058 against the 0.05
+threshold, **13 seeds** to resolve the 3-vs-6 difference. Both are affordable;
+neither was computed in advance, which is the whole problem.
+
+### What stands regardless
+
+- **More folds lower the bar** (item 17, ratio 0.782) and **raise recall**
+  (0.792 → 0.890). Both replicate.
+- **The gain is not free**: the null distribution is heavier-tailed, and the
+  false-accept rate moves in the wrong direction by an amount this design
+  cannot pin down.
+- **`n_folds` stays at 3.** Nothing changed.
+
+The lesson is narrower than "check your power": both item 13 and item 18 wrote
+a *threshold* where the decision needed a *comparison*. A relative constraint —
+item 14's form — cannot be unsatisfiable and cannot straddle its own noise. Two
+of the three rules that used absolute thresholds failed; the one relative rule
+worked.
+
 ## How stable is a single run? It is not.
 
 Runs of 2026-08-06. This is the most consequential measurement in this file and
@@ -1177,16 +1239,22 @@ independent review agent.
     `n_folds` does NOT move the holdout boundary, contrary to what this item
     said when opened. See Part 3.
 
-18. **Measure the false-accept rate at 6 folds, then decide whether to adopt.**
-    The recall gain in item 17 came from a lower bar, and a lower bar could be
-    admitting more junk. `mean + 3 sd` is scale-equivariant, so a null
-    distribution that merely shrinks leaves the false-accept rate unchanged and
-    the gain is free — but that needs the null distribution's *shape* to be
-    unchanged, and `fold_count_check.py` did not keep the pools it scored, so
-    it cannot be answered without re-running. Fix the script to store its pools.
-    Adoption is a separate decision with its own pre-registration; it is
-    cheaper than feared, since the holdout boundary does not move with
-    `n_folds`, so holdout numbers across fold counts stay comparable.
+18. ~~**Measure the false-accept rate at 6 folds, then decide whether to
+    adopt.**~~ **Done; KEEP 3 folds.** False-accept 0.0448 -> 0.0580 and null
+    skew +0.882 -> +1.060, so the recall gain is NOT free — the null
+    distribution is heavier-tailed and a mean-plus-sd bar sits relatively lower
+    in it, refuting the scale-equivariance argument. The pre-registered
+    absolute constraint (<= 0.05) failed at 0.0580, but the 0.05 threshold sits
+    inside that estimate's 95% CI (0.0439-0.0722), so the design could not
+    resolve its own bar. Verdict stands, reading is *unresolved*. See Part 3.
+
+19. **Re-decide the fold count with a relative rule and enough seeds.** Costed:
+    23 seeds to resolve 0.058 against 0.05, 13 to resolve the 3-vs-6 difference.
+    Use a constraint relative to the incumbent, as in item 14 — two of the three
+    absolute-threshold rules tried so far failed, one unsatisfiable (item 13)
+    and one straddling its own noise (item 18), while the single relative rule
+    worked. The prize is real and worth the seeds: recall 0.792 -> 0.890 at 2x
+    the fits, against a false-accept cost somewhere near +0.013.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes, none tried: average precision over a range

@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**53 entries: 39 git-backed, 14 recalled.** Entries are
+**54 entries: 40 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -991,6 +991,41 @@ fold counts.
 
 **Reversible?:** Nothing was changed.
 **Source:** `27db14f` (pre-registration), `experiments/fold_count_check.py`
+
+## 2026-08-08 — Fold count stays at 3; the recall gain is not free, and my rule could not tell
+
+**Context:** Item 17 measured recall 0.792 -> 0.890 at 6 folds but did not
+measure the false-accept rate, so it was unknown whether a lower bar was buying
+recall or just admitting junk. Item 18 measured it, storing the null pools that
+item 17's script had thrown away.
+**Chose:** Follow the pre-registered rule, which returned KEEP `n_folds=3`.
+False-accept 0.0448 -> 0.0580 against an absolute constraint of 0.05. Nothing
+changed, and it was not re-run.
+**Rejected:** Two things. Re-running with a looser threshold or more seeds,
+which is what the result invites and what "one shot" forbids. And reporting the
+verdict as though the question were settled — the reading is *unresolved*, for
+the reason below.
+**Trigger:** Measurement, under a rule fixed in advance.
+
+The mechanism question is genuinely answered: the recall gain is **not free**.
+Null skew rose from +0.882 to +1.060, so the distribution is heavier-tailed at
+6 folds and a mean-plus-sd bar sits relatively lower in it. The
+scale-equivariance argument that motivated expecting a free gain is refuted.
+
+The decision is not answered. The 0.05 threshold sits inside the 6-fold
+estimate's 95% CI (0.0439-0.0722), so the measurement cannot say which side of
+its own bar the true rate falls on. **I set an absolute threshold without
+checking the design could resolve it** — the same class of error as item 13's
+unsatisfiable constraint, and now two failures out of the three rules written
+for this area. The one that worked, item 14, was relative to the incumbent. A
+relative constraint cannot be unsatisfiable and cannot straddle its own noise;
+that is the transferable lesson, narrower than "check your power".
+
+**Reversible?:** Nothing was changed. Item 19 carries the properly costed
+re-decision: 23 seeds to resolve 0.058 against 0.05, 13 for the 3-vs-6
+difference.
+**Source:** `94aabcc` (pre-registration),
+`experiments/fold_false_accept_check.py`
 
 ---
 
