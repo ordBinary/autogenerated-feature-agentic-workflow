@@ -294,6 +294,18 @@ one. And **it is not automatic**: it is a script someone has to run, so it is
 still a rule, only a cheaper one to obey. It is the first piece of the outer
 loop with any enforcement at all, which says more about the rest than about it.
 
+**Run it as the last step before committing anything that touches
+`DECISIONS.md`, not afterwards.** On 2026-08-08 commit `4b5f95d` landed an entry
+whose `Source:` cited no artifact — a failure the checker catches — and it was
+found only when the *next* entry was added a while later. A check run after the
+commit is an audit, not a gate, and it catches the problem at the point where
+fixing it costs a second commit instead of none. That is the same shape as the
+header-count drift it was written to stop.
+
+```bash
+python scripts/check_decisions.py
+```
+
 The division of labour between the four files:
 
 | File | Holds |

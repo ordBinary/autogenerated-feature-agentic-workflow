@@ -51,6 +51,24 @@ def test_first_row_of_each_key_is_null(frame, name):
     assert first["v"].null_count() == first.height
 
 
+def test_windowed_sd_needs_two_observations(frame):
+    """`min_samples=2`, matching `_cvar`'s `n < 2` guard on the expanding form.
+
+    Row 1 of a key has exactly one earlier value. A one-sample sd is either
+    null or 0.0 depending on the polars version, and 0.0 would assert "this
+    card has never varied" from a single observation -- a real-looking value
+    derived from nothing. The first row is null for every window op; only this
+    one must also be null on the second.
+    """
+    f, _ = frame
+    v = _eval(f, "wstd_by(TransactionAmt, card_id, 10)")
+    g = f.with_columns(v.alias("v"), pl.int_range(pl.len()).over("card_id").alias("i"))
+    for i in (0, 1):
+        s = g.filter(pl.col("i") == i)["v"]
+        assert s.null_count() == len(s), f"row {i} of each key must be null"
+    assert g.filter(pl.col("i") == 2)["v"].null_count() == 0
+
+
 def test_window_max_excludes_the_current_row(frame):
     """The leak test with teeth.
 

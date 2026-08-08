@@ -826,11 +826,15 @@ and 0.972 is consistent with 0.92 and with 1.00 alike. The dedup-relief effect
 noted in the pre-registration pushes the other way and cannot be separated here.
 
 **The binding constraint is the other side.** Arm B proposes the window signal
-in 11 runs of 60. Five ops, each with a four-value window size, multiply the
-expression space by about 20 in that neighbourhood — the `CONST` argument is a
-cost I did not count when I costed the family. Adding ops to a random sampler
-does not mainly hurt by crowding out; it hurts by making the new ops themselves
-hard to reach.
+in 11 runs of 60, and the reason is measurable from the same proposal stream:
+**14.0% of arm B's proposals are window-op expressions, spread over 27.9
+distinct forms per run.** The budget reaches the family perfectly well and then
+scatters inside it. Each op carries a four-value window size, so the `CONST`
+argument multiplies the family's neighbourhood fourfold — a cost I did not count
+when I costed the change, and the dominant one.
+
+Adding ops to a random sampler does not mainly hurt by crowding out what was
+there. It hurts by making the new ops themselves hard to reach.
 
 ### The fourth rule-design failure, and it is a new kind
 
@@ -1378,8 +1382,9 @@ independent review agent.
    CLI. At proposal level over 60 seeds the five-signal hit rate went 0.357 →
    0.383, t = 1.05 against a bar of 2. Dilution of the four original signals is
    not detectable (ratio 0.972, t = −0.45); what binds is that the sampler
-   proposes the window signal in only 11 runs of 60, because each op carries a
-   four-value window size and the neighbourhood is ~20× larger than I costed.
+   proposes the window signal in only 11 runs of 60. 14.0% of proposals reach
+   the family and then scatter over 27.9 distinct forms per run, because each op
+   carries a four-value window size.
    n = 60 was chosen because proposals are free rather than from a power
    calculation; +0.027 needs 218. See Part 3.
 
