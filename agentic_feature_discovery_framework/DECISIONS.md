@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**58 entries: 44 git-backed, 14 recalled.** Entries are
+**59 entries: 45 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -1173,6 +1173,43 @@ single-arm CLI run, and a test asserts that. The install changed no existing
 package version; verified by `pip install --dry-run` before running it.
 **Source:** `afd/evaluation/protocol.py`, `tests/test_arm_declaration.py`,
 DESIGN.md item 11
+
+## 2026-08-09 — The OpenFE win is reported as a benchmark artefact, not a win
+
+**Context:** Item 11's pre-registered comparison returned afd +0.03199 against
+OpenFE −0.00175, paired t = 6.17. The bar was t > 2, so the verdict is a win.
+OpenFE was also negative on 11 of 12 seeds, which is not how a well-regarded
+tool behaves against its own baseline.
+**Chose:** Report the verdict as pre-registered and spend three further checks
+on why the losing arm lost, then write the answer beside the result. The cause
+is structural: OpenFE never builds a feature from `TransactionDT`, so two of
+the four planted terms are outside what it can express, and it does arithmetic
+on `card_id` as if a 3000-level identifier were a number. The oracle is a
+fraud-shaped benchmark and does not referee this fairly.
+**Rejected:** Quoting "+0.03374, t = 6.17, beats OpenFE" and stopping there.
+Every number in that sentence is correct and the sentence is misleading. Also
+rejected: re-running the comparison under a rule that would treat OpenFE more
+kindly, which is the mirror image of tuning until you win.
+**Trigger:** The losing arm's implausibility. A baseline that cannot clear its
+own base is evidence about the harness before it is evidence about the tool.
+
+**Why post-hoc checks were allowed here at all.** Each of the three could only
+weaken my own claim — starvation by the budget rule, row misalignment, and an
+operator-set limitation all make the margin less impressive or less meaningful.
+Choosing an analysis because it helps you is selection; an analysis whose
+outcomes are neutral or damaging is not, and that asymmetry is the entire
+justification. It is not a licence to keep measuring after an endpoint in
+general. The checks ran on **fresh seeds**, because seeds 0-11 had spent their
+holdout and `take_holdout_for` guards one process, not my judgement.
+
+The result that survives is narrower and more useful than the headline: this
+framework's advantage on the oracle is partly the oracle's shape, and the
+comparison worth running is IEEE-CIS, where nobody planted the signal.
+
+**Reversible?:** Nothing in `afd/` changed. The verdict stands as
+pre-registered; only the confidence attached to it moved.
+**Source:** `636648d`, `experiments/baseline_compare.py`,
+`experiments/openfe_budget_check.py`, DESIGN.md Part 3
 
 ## Known gaps in this log
 

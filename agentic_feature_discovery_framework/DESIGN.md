@@ -1301,6 +1301,51 @@ not a defect in the answer.
 more also gained more — consistent with the r = 0.91 key-selection story rather
 than with feature count driving the result on its own.
 
+### Why OpenFE lost: not my budget rule, and not a wiring bug
+
+Three checks, run *after* the result and allowed for one specific reason —
+**each could only weaken my own claim.** Choosing an analysis that helps you is
+selection; one whose outcomes are neutral or damaging is not. That asymmetry is
+the justification and not a general licence. Run on **fresh seeds**, because
+seeds 0–11 had already spent their holdout and `take_holdout_for` guards one
+process, not my judgement.
+
+**1. The top-k budget rule is refuted.** Giving OpenFE 50 features instead of
+afd's 4–12 makes it *worse*: −0.00312 against −0.00137, 0 of 3 seeds positive.
+Starvation was the obvious explanation and it is wrong.
+
+**2. Row alignment is correct.** `transform` preserves the pandas index on both
+blocks and `TransactionAmt` comes back identical, so the features are not
+scrambled — which would have produced exactly this "slightly negative
+everywhere" signature.
+
+**3. The real reason is structural, and it indicts the benchmark.** OpenFE's
+top-ranked features on this frame, seed 20:
+
+    (TransactionAmt/card_id)   freq(card_id)      (TransactionAmt+C3)
+    (card_id*addr_id)          (noise_3*noise_7)  (noise_12/C1)
+    (TransactionAmt-card_id)   (noise_14/C4)      (noise_0/noise_4)
+
+Two things stand out. **`TransactionDT` never appears at all** — OpenFE has no
+notion of row order, so `time_since_prev_by(TransactionDT, card_id)` and
+`hour_of(TransactionDT)`, two of the four planted terms, are outside what it
+can express. And it does arithmetic on `card_id`, a 3000-level identifier,
+dividing and multiplying by a category code. `freq(card_id)` is a genuine hit
+close to the planted velocity term, so the tool is not blind — it is
+handicapped by the shape of this problem.
+
+**That reframes the result rather than rescuing it.** The oracle is a
+fraud-shaped benchmark whose signal is temporal and entity-sequential. A
+general-purpose AutoFE tool with no time ordering cannot reach half of it. So
++0.03374 measures "this benchmark suits a fraud-specialised DSL and not a
+general one" at least as much as it measures either tool's quality — which is
+what the pre-registration warned about in advance, in the section headed *what
+this cannot show*.
+
+**The honest comparison is IEEE-CIS**, where the signal was not planted by us
+and no one chose it to suit a DSL. That is the open half of item 11, and it
+needs its own design because OpenFE has no causality constraint.
+
 ## The bug that mattered
 
 `feature_fraction=1.0` + `bagging_fraction=1.0` + `deterministic=True` made
@@ -1578,10 +1623,18 @@ independent review agent.
 
     **The OpenFE comparison is run.** afd +0.03199 (12/12 positive) against
     OpenFE −0.00175 (1/12), paired t = 6.17, so the pre-registered verdict is
-    a win — and it is weak evidence, because OpenFE lost to its own baseline
-    and that points at the wiring. See Part 3. Still open: whether the top-k
-    budget rule is what starved it, and IEEE-CIS, which needs its own design
-    because OpenFE has no causality constraint.
+    a win — and it is weak evidence, because OpenFE lost to its own baseline.
+    Three follow-up checks, each able only to weaken the claim, found the cause:
+    **not** the top-k budget rule (50 features are worse than 4–12), **not**
+    row misalignment, but that OpenFE never builds a feature from
+    `TransactionDT` at all and does arithmetic on `card_id` as if it were a
+    number. Two of the four planted terms are temporal and outside what it can
+    express. **The oracle is a fraud-shaped benchmark and does not referee this
+    fairly.** See Part 3.
+
+    Still open, and now the only version of this worth running: **IEEE-CIS**,
+    where the signal was not planted by us. It needs its own design, because
+    OpenFE has no causality constraint and `--ops causal` does.
 
 ## Known threats to validity
 

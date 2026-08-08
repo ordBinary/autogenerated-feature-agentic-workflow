@@ -1,0 +1,29 @@
+{
+  "rows": [
+    {
+      "seed": 12,
+      "k": 6,
+      "n_candidates": 1204,
+      "openfe_k": -0.0014742460992809292,
+      "openfe_50": -0.003720377354716753,
+      "base": 0.8272880460534701
+    },
+    {
+      "seed": 13,
+      "k": 4,
+      "n_candidates": 1108,
+      "openfe_k": 0.00037541504768390244,
+      "openfe_50": -0.0029900471771289183,
+      "base": 0.8361139750800403
+    },
+    {
+      "seed": 14,
+      "k": 12,
+      "n_candidates": 1254,
+      "openfe_k": -0.0030088785227697645,
+      "openfe_50": -0.0026536543276811653,
+      "base": 0.8228696021883782
+    }
+  ],
+  "note": "NOT the budget rule: OpenFE does not clear base at 50 features either, so something else in the wiring is responsible"
+}
