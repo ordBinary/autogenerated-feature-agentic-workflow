@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**56 entries: 42 git-backed, 14 recalled.** Entries are
+**57 entries: 43 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -1103,6 +1103,38 @@ now reach op builders as plain numbers rather than `pl.lit`, because
 tests through the same path.
 **Source:** `974b076` (pre-registration),
 `experiments/window_ops_check.py`, DESIGN.md Part 3
+
+## 2026-08-08 — Item 12 audited before it was built; two of three fixes died on arithmetic
+
+**Context:** Precision at review capacity is measured on every fit but cannot
+drive the accept gate, because its noise band is wider than the effects it
+judges. Item 12 named three candidate fixes and none had been tried.
+**Chose:** Audit the three premises before building any of them. Two are
+refuted with no model fits: an expected-cost function at a fixed cut is an
+affine map of precision@k, so snr is identical for every benefit/cost pair
+(deviation 1.3e-13); and "raise n_seeds for the precision reading only, since
+scoring is free once the fit exists" is false, because n_seeds buys fits, not
+readings. Only averaging over a range of capacities survives, untried.
+**Rejected:** Building all three and measuring them, which is what the item
+invited and would have spent hundreds of fits to learn one of them cannot move
+the number by construction. Also rejected, and this is the one that mattered:
+**substituting my own repairs for the two refuted fixes** — a cost function
+that chooses its own cut, and precision averaged over resampled validation rows
+— and presenting the result as "item 12's three fixes tested". Both repairs
+were thought of after seeing which candidates the arithmetic killed.
+**Trigger:** Roadmap item 12. The substitution risk was named by the advisor
+before the pre-registration was written, not after.
+
+This is the fourth roadmap item whose stated remedy was aimed at the wrong
+quantity — items 5, 6 and 16 were the others, and item 16's failed the same
+way, being unable to move the bar at all. The rate is high enough to treat as
+the default expectation: **audit the premise before building the fix, because
+the check usually costs minutes and the build usually costs hours.**
+
+**Reversible?:** Nothing was changed. The gate stays on AUC, `--metric
+precision` still works, and the two refutations are arithmetic, so no future
+run can overturn them.
+**Source:** `experiments/gate_metric_premises.py`, DESIGN.md Part 3 and item 12
 
 ## Known gaps in this log
 

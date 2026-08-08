@@ -1187,6 +1187,67 @@ An earlier IEEE run accepted one feature at a reported snr of 3.89. Under the
 corrected estimator its true snr was 1.94, below the 2.0 bar. It was a false
 accept caused by the bug below. The run above replaces it.
 
+## Item 12's three fixes: two are dead on arithmetic, and no run was needed
+
+`experiments/gate_metric_premises.py`. **No model fits.** This is an audit, not
+a pre-registration — where arithmetic settles a question, no run can overturn it.
+
+It is the fourth time a roadmap item has named a remedy aimed at the wrong
+quantity. Items 5, 6 and 16 were the others; item 16's `n_null` remedy could not
+lower the bar at all, for the same kind of reason.
+
+### Fix 3 — "score the queue with an expected-cost function" — is inert
+
+Score a queue of k alerts with benefit b per true positive and cost c per false
+one. With TP = k·precision and FP = k·(1 − precision):
+
+    net = b·TP − c·FP = k · [ (b + c)·precision − c ]
+
+**Net value is an affine function of precision@k.** The verdict is
+`|delta_mean| / stderr(delta)`; an affine map scales numerator and denominator
+by the same k(b + c), and the constant −k·c cancels in a difference. **snr is
+identical for every b and c.** Measured deviation over 400 simulated paired
+runs, four (b, c) pairs and three capacities: **1.3 × 10⁻¹³** — machine
+precision.
+
+The transform stays affine only while k is the same for the baseline and the
+treatment fit. It is: `precision_at_capacity` sets k = ceil(capacity · n_val),
+`n_val` comes from `fold.val_idx`, and a feature changes the width of X, never
+the fold. That is asserted in the script rather than assumed.
+
+An expected-cost function that also *chooses* the cut is a different statistic
+and is not refuted. It is also not the fix that was named.
+
+### Fix 2 — "raise n_seeds for the precision reading only" — has a false premise
+
+The stated reason is "scoring is free once the fit exists". Scoring is free:
+`_score_predictions` computes every metric from one prediction vector, which is
+what lets a run be read as AUC and as precision without being run twice. But
+`n_seeds` does not control scoring. It controls fits, exactly linearly —
+measured at 6, 18 and 36 fits for n_seeds of 1, 3 and 6, a flat 6 fits per seed.
+Fits are the scarce resource, so this fix costs the thing the whole exercise is
+trying to save.
+
+### Fix 1 — averaging over capacities — survives
+
+Averaging precision over a range of capacities is not an affine map of precision
+at any one of them, so it can move snr. Whether it moves it **enough** is
+empirical and costs fits. Untried.
+
+### What this does not license
+
+Two replacements suggested themselves while the refutations were being written:
+an expected-cost function with a chosen cut, and precision averaged over
+resampled validation rows within a fit. **Both are mine, and neither was named
+before the result.** Substituting them and calling it "item 12's fixes tested"
+would be the item 19 shape — the surviving candidates chosen after seeing which
+ones the arithmetic killed. They are recorded as proposals for a successor with
+its own pre-registration, not as work in hand.
+
+The question behind item 12 — *does AUC give credit for ranking no one acts
+on?* — is still open, and the honest position is that two of the three routes to
+answering it were never routes at all.
+
 ## The bug that mattered
 
 `feature_fraction=1.0` + `bagging_fraction=1.0` + `deterministic=True` made
@@ -1348,13 +1409,29 @@ independent review agent.
     measurement has displaced it.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
-    Part 3). Three candidate fixes, none tried: average precision over a range
-    of capacities so single rows crossing the cut matter less; raise n_seeds
-    for the precision reading only, since scoring is free once the fit exists;
-    or score the queue with an expected-cost function rather than a hard cut.
+    Part 3). Three candidate fixes were named here. **Two are now dead on
+    arithmetic, at no cost in fits** (`experiments/gate_metric_premises.py`):
+
+    * ~~score the queue with an expected-cost function rather than a hard
+      cut~~ — **inert.** At a fixed cut, net value is an affine map of
+      precision@k, so snr is identical for every benefit/cost pair. Measured
+      deviation 1.3e-13.
+    * ~~raise n_seeds for the precision reading only, since scoring is free
+      once the fit exists~~ — **false premise.** Scoring is free; `n_seeds`
+      buys fits, exactly linearly, and fits are the scarce resource.
+    * **average precision over a range of capacities** — survives, untried,
+      and costs fits to test.
+
     Do not tune the capacity until one of these passes the oracle — picking the
     k that makes the gate look good is the outer-loop version of the selection
     effect this framework exists to prevent.
+
+    **A successor must not quietly substitute.** Two replacements suggested
+    themselves while the refutations were being written — a cost function that
+    chooses its own cut, and precision averaged over resampled validation rows
+    within a fit. Both were thought of *after* seeing which candidates the
+    arithmetic killed, so a successor testing them is a new proposal needing
+    its own pre-registration, not a continuation of this item.
 8. ~~**Control-arm coverage.** A cardinality-aware prior over group keys.~~
    **Done and unresolved.** Built, pre-registered and run at 26 seeds per arm.
    sd ratio 0.829 against a bar of 0.67 (p = 0.18) — not a pass, and the
