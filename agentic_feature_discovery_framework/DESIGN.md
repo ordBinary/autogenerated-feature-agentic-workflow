@@ -1248,6 +1248,59 @@ The question behind item 12 — *does AUC give credit for ranking no one acts
 on?* — is still open, and the honest position is that two of the three routes to
 answering it were never routes at all.
 
+## afd against OpenFE: the pre-registered verdict is a win, and it is weak evidence
+
+Item 11, pre-registered at `453e94b`. Twelve oracle seeds, 120k rows, one
+holdout per seed served to a declared arm set, OpenFE given exactly as many
+features as afd accepted on that seed.
+
+| | Mean | sd | Positive | t vs 0 |
+|---|---:|---:|---:|---:|
+| **afd** gain over base | **+0.03199** | 0.01833 | **12 / 12** | +6.05 |
+| **OpenFE** gain over base | **−0.00175** | 0.00133 | **1 / 12** | −4.55 |
+
+Paired difference **+0.03374**, se 0.00547, **t = 6.17**. Against the
+pre-registered bar of t > 2 the verdict is **afd beats OpenFE**, and afd's
++0.03199 sits right on the measured oracle headline of +0.03299, which is the
+reassuring part: the comparison rig reproduces the number the framework gets on
+its own.
+
+### Why this is not the result it looks like
+
+**OpenFE is negative on 11 of 12 seeds, significantly so (t = −4.55).** A
+well-regarded tool that cannot beat its own baseline is far more likely to be
+mis-driven than bad, and the thing driving it is mine. Read this row as a
+finding about the harness around OpenFE, not about OpenFE.
+
+**The paired sd is 0.01895 against afd's own sd of 0.01833.** OpenFE
+contributes essentially no variance because it sits flat near zero, so
+"t = 6.17" is arithmetically almost the same statement as "afd beats base at
+t = 6.05" — which was already known. The comparison adds one fact: **OpenFE's
+top-k, as configured here, delivered nothing.** It does not establish a ranking
+between two working methods.
+
+The most likely cause is the budget rule. OpenFE enumerates ~1200 candidates
+and ranks them; this design hands it the top **4 to 11**, because that is what
+afd accepted. Equal delivered feature count was chosen before any number was
+seen and it is defensible — it is what a team receives — but it may be far
+inside OpenFE's operating range. That is a limitation of the question asked,
+not a defect in the answer.
+
+### What can and cannot be said
+
+* **Can:** on a planted-signal oracle, at equal delivered feature count, this
+  framework's accepted features carry the signal and OpenFE's top-k did not.
+* **Cannot:** that this framework is better than OpenFE. One dataset, one
+  budget definition, and a baseline arm that underperformed its own published
+  behaviour badly enough to suspect the wiring.
+* **Cannot:** anything about IEEE-CIS, which is the harder test and was not
+  run. The oracle's signal is DSL-expressible by construction, which is a real
+  advantage to afd and was stated in the pre-registration before the result.
+
+`k` correlates with afd's gain at r = 0.54, so seeds where the loop accepted
+more also gained more — consistent with the r = 0.91 key-selection story rather
+than with feature count driving the result on its own.
+
 ## The bug that mattered
 
 `feature_fraction=1.0` + `bagging_fraction=1.0` + `deterministic=True` made
@@ -1523,7 +1576,12 @@ independent review agent.
     `confirm_arms` refuses to report if the set changed. Adding a winner or
     dropping a loser now raises.
 
-    Next: the afd-vs-OpenFE comparison at equal delivered feature count.
+    **The OpenFE comparison is run.** afd +0.03199 (12/12 positive) against
+    OpenFE −0.00175 (1/12), paired t = 6.17, so the pre-registered verdict is
+    a win — and it is weak evidence, because OpenFE lost to its own baseline
+    and that points at the wiring. See Part 3. Still open: whether the top-k
+    budget rule is what starved it, and IEEE-CIS, which needs its own design
+    because OpenFE has no causality constraint.
 
 ## Known threats to validity
 

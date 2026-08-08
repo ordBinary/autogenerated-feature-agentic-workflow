@@ -1,0 +1,219 @@
+{
+  "rows": [
+    {
+      "seed": 0,
+      "k": 8,
+      "afd": 0.010809493947337212,
+      "openfe": -0.0010767035962372384,
+      "base": 0.8367706466499047,
+      "afd_s": 150.65512919425964,
+      "openfe_s": 172.86961460113525,
+      "exprs": [
+        "add(hour_of(TransactionDT), div(C3, C5))",
+        "dow_of(TransactionDT)",
+        "sub(C3, dow_of(TransactionDT))",
+        "div(C5, hour_of(TransactionDT))",
+        "add(hour_of(TransactionDT), div(C3, C2))",
+        "add(hour_of(TransactionDT), div(C2, C5))",
+        "hour_of(TransactionDT)",
+        "add(hour_of(TransactionDT), div(C5, C2))"
+      ]
+    },
+    {
+      "seed": 1,
+      "k": 9,
+      "afd": 0.04404021595513907,
+      "openfe": -0.0022162886119003744,
+      "base": 0.8163239964036649,
+      "afd_s": 154.41062927246094,
+      "openfe_s": 162.7619345188141,
+      "exprs": [
+        "count_by(combine3(combine(card_id, addr_id), combine3(addr_id, card_id, addr_id), combine3(addr_id, card_id, card_id)))",
+        "sub(dow_of(TransactionDT), C2)",
+        "add(C4, cstd_by(TransactionAmt, card_id))",
+        "add(cratio_to_mean_by(C1, day_offset(TransactionDT, C2)), dow_of(TransactionDT))",
+        "sub(dow_of(TransactionDT), C3)",
+        "sub(dow_of(TransactionDT), C4)",
+        "sub(dow_of(TransactionDT), C5)",
+        "dow_of(TransactionDT)",
+        "add(C3, cstd_by(TransactionAmt, card_id))"
+      ]
+    },
+    {
+      "seed": 2,
+      "k": 7,
+      "afd": 0.051874972270380626,
+      "openfe": -0.0025861935007469583,
+      "base": 0.8374580592803188,
+      "afd_s": 160.9549355506897,
+      "openfe_s": 186.6471939086914,
+      "exprs": [
+        "dow_of(TransactionDT)",
+        "div(TransactionAmt, sub(hour_of(TransactionDT), C4))",
+        "hour_of(TransactionDT)",
+        "div(TransactionAmt, sub(hour_of(TransactionDT), TransactionAmt))",
+        "rank_by(TransactionAmt, combine3(card_id, card_id, addr_id))",
+        "time_since_prev_by(TransactionDT, card_id)",
+        "ratio_to_mean_by(TransactionAmt, card_id)"
+      ]
+    },
+    {
+      "seed": 3,
+      "k": 4,
+      "afd": 0.006909613991367802,
+      "openfe": -0.0009707149196112042,
+      "base": 0.8287467569910163,
+      "afd_s": 134.1101839542389,
+      "openfe_s": 206.7190945148468,
+      "exprs": [
+        "dow_of(TransactionDT)",
+        "cum_count_by(combine(ProductCD, day_offset(TransactionDT, C1)))",
+        "hour_of(TransactionDT)",
+        "cmax_by(cstd_by(C1, ProductCD), day_offset(TransactionDT, C1))"
+      ]
+    },
+    {
+      "seed": 4,
+      "k": 8,
+      "afd": 0.043114142075152406,
+      "openfe": -0.0012110162923733014,
+      "base": 0.8378038704789991,
+      "afd_s": 152.50620460510254,
+      "openfe_s": 146.8749966621399,
+      "exprs": [
+        "hour_of(TransactionDT)",
+        "dow_of(TransactionDT)",
+        "cstd_by(TransactionAmt, card_id)",
+        "cmin_by(TransactionAmt, card_id)",
+        "time_since_prev_by(TransactionDT, card_id)",
+        "cmean_by(TransactionAmt, card_id)",
+        "mean_by(TransactionAmt, card_id)",
+        "sub(delta_prev_by(TransactionAmt, card_id), log1p(TransactionAmt))"
+      ]
+    },
+    {
+      "seed": 5,
+      "k": 6,
+      "afd": 0.05521706605646215,
+      "openfe": -0.0019759961900787104,
+      "base": 0.8236825536263416,
+      "afd_s": 138.0695559978485,
+      "openfe_s": 155.84474301338196,
+      "exprs": [
+        "cmax_by(dow_of(TransactionDT), day_offset(TransactionDT, C3))",
+        "hour_of(TransactionDT)",
+        "dow_of(TransactionDT)",
+        "max_by(TransactionAmt, combine3(combine(ProductCD, card_id), card_id, combine(card_id, ProductCD)))",
+        "max_by(TransactionAmt, combine3(combine(ProductCD, addr_id), card_id, combine(card_id, ProductCD)))",
+        "time_since_prev_by(TransactionDT, card_id)"
+      ]
+    },
+    {
+      "seed": 6,
+      "k": 9,
+      "afd": 0.051287066849796226,
+      "openfe": -0.0038638969015021285,
+      "base": 0.8426672461043966,
+      "afd_s": 145.18942308425903,
+      "openfe_s": 170.2624499797821,
+      "exprs": [
+        "time_since_prev_by(TransactionDT, card_id)",
+        "div(C1, czscore_by(TransactionAmt, combine(addr_id, card_id)))",
+        "cmean_by(TransactionAmt, card_id)",
+        "hour_of(TransactionDT)",
+        "dow_of(TransactionDT)",
+        "ratio_to_mean_by(sub(C1, TransactionAmt), card_id)",
+        "min_by(TransactionAmt, card_id)",
+        "rank_by(TransactionAmt, card_id)",
+        "mean_by(TransactionAmt, card_id)"
+      ]
+    },
+    {
+      "seed": 7,
+      "k": 5,
+      "afd": 0.0202313570136764,
+      "openfe": -0.0015474100353343179,
+      "base": 0.8241214880754199,
+      "afd_s": 144.75102353096008,
+      "openfe_s": 153.50940084457397,
+      "exprs": [
+        "hour_of(TransactionDT)",
+        "ratio_to_mean_by(time_since_prev_by(TransactionDT, card_id), combine(combine3(addr_id, ProductCD, card_id), card_id))",
+        "dow_of(TransactionDT)",
+        "cum_count_by(day_offset(TransactionDT, C4))",
+        "sub(dow_of(TransactionDT), C4)"
+      ]
+    },
+    {
+      "seed": 8,
+      "k": 4,
+      "afd": 0.0027193531866670506,
+      "openfe": -0.0018355202510543789,
+      "base": 0.8413961579113683,
+      "afd_s": 121.91964173316956,
+      "openfe_s": 184.67481017112732,
+      "exprs": [
+        "hour_of(TransactionDT)",
+        "dow_of(TransactionDT)",
+        "delta_prev_by(max_by(sub(C4, TransactionAmt), day_offset(TransactionDT, C2)), combine3(day_offset(TransactionDT, C3), day_offset(TransactionDT, C3), card_id))",
+        "cmean_by(C5, day_offset(TransactionDT, frac(C1)))"
+      ]
+    },
+    {
+      "seed": 9,
+      "k": 6,
+      "afd": 0.03198980842545429,
+      "openfe": -0.0002470517630829283,
+      "base": 0.8379596343682159,
+      "afd_s": 147.71527886390686,
+      "openfe_s": 166.45462894439697,
+      "exprs": [
+        "hour_of(TransactionDT)",
+        "min_by(TransactionAmt, card_id)",
+        "czscore_by(max_by(sqrt_abs(TransactionAmt), card_id), addr_id)",
+        "dow_of(TransactionDT)",
+        "sub(hour_of(TransactionDT), C3)",
+        "sub(hour_of(TransactionDT), C4)"
+      ]
+    },
+    {
+      "seed": 10,
+      "k": 4,
+      "afd": 0.028122240137081977,
+      "openfe": 0.0005603693606649474,
+      "base": 0.8226342472202396,
+      "afd_s": 139.50783610343933,
+      "openfe_s": 168.13462734222412,
+      "exprs": [
+        "hour_of(TransactionDT)",
+        "dow_of(TransactionDT)",
+        "time_since_prev_by(TransactionDT, card_id)",
+        "zscore_by(hour_of(TransactionDT), combine(card_id, ProductCD))"
+      ]
+    },
+    {
+      "seed": 11,
+      "k": 11,
+      "afd": 0.037579498506939535,
+      "openfe": -0.004003564162901263,
+      "base": 0.8395474405365683,
+      "afd_s": 142.8427336215973,
+      "openfe_s": 159.71510362625122,
+      "exprs": [
+        "hour_of(TransactionDT)",
+        "abs(add(C3, hour_of(TransactionDT)))",
+        "dow_of(TransactionDT)",
+        "abs(add(C1, hour_of(TransactionDT)))",
+        "abs(add(C4, hour_of(TransactionDT)))",
+        "mean_by(abs(C4), card_id)",
+        "abs(add(C2, hour_of(TransactionDT)))",
+        "abs(add(TransactionAmt, hour_of(TransactionDT)))",
+        "cmean_by(TransactionAmt, card_id)",
+        "std_by(TransactionAmt, card_id)",
+        "mean_by(abs(C5), card_id)"
+      ]
+    }
+  ],
+  "t": 6.167950878116628,
+  "verdict": "afd beats OpenFE"
+}
