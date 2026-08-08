@@ -136,13 +136,15 @@ def discover(frame, spec, y, seed, iterations, evaluations):
         config=HarnessConfig(n_seeds=3, seed_base=seed),
     )
     orch = Orchestrator(
+        frame=frame,
+        spec=spec,
         harness=harness,
+        store=MemoryStore(f"runs/baseline_compare/mem_{seed}"),
         planner=TemplatePlanner(seed=seed, exclude_ops=WINDOW_OPS),
         critic=RuleCritic(),
-        memory=MemoryStore(f"runs/baseline_compare/mem_{seed}"),
         budget=Budget(max_iterations=iterations, max_evaluations=evaluations),
         config=LoopConfig(score_holdout=False, runs_dir="runs/baseline_compare"),
-        spec=spec,
+        seed=seed,
     )
     return [c.expr for c in orch.run().accepted]
 
@@ -193,13 +195,28 @@ def run_seed(seed, args):
     hold = proto.take_holdout_for(ARMS, t, y)
     dev, ho = hold.train_idx, hold.val_idx
 
-    base_cols = [c for c in spec.numeric() if c in frame.columns]
-    X_base = frame.select(base_cols).to_numpy().astype(np.float64)
+    # dev and ho do NOT cover the frame: the purge gap between the two drops
+    # rows from both. Everything below is indexed into `used = dev ++ ho`, so
+    # OpenFE's output -- which comes back as (dev block, ho block) -- lines up
+    # without a reordering step that could silently mis-pair rows.
+    used = np.concatenate([dev, ho])
+    i_dev = np.arange(dev.size)
+    i_ho = np.arange(dev.size, used.size)
+    y_used = y[used]
+
+    # The base model must be the harness's base model, not a numeric-only
+    # subset of it. `spec.numeric()` drops every categorical, which cost the
+    # base arm ~0.26 AUC and made both feature arms look enormous.
+    from afd.evaluation.harness import _frame_to_matrix
+
+    usable = set(spec.usable_columns())
+    base_cols = [c for c in frame.columns if c in usable]
+    X_base = _frame_to_matrix(frame, base_cols).astype(np.float64)[used]
     cols = set(frame.columns)
     X_afd = np.column_stack([X_base] + [
         frame.select(
             compile_expr(e, cols, time_col=spec.time_col).alias("v")
-        )["v"].cast(pl.Float64).to_numpy()
+        )["v"].cast(pl.Float64).to_numpy()[used]
         for e in exprs
     ])
 
@@ -218,10 +235,9 @@ def run_seed(seed, args):
     new = [c for c in of_dev.columns if c.startswith("autoFE_f_")]
     stacked = np.vstack([of_dev[new].to_numpy(dtype=np.float64),
                          of_ho[new].to_numpy(dtype=np.float64)])
-    order = np.argsort(np.concatenate([dev, ho]))
-    X_of = np.column_stack([X_base, stacked[order]])
+    X_of = np.column_stack([X_base, stacked])
 
-    scores = {arm: fit_auc(X, y, dev, ho, seed)
+    scores = {arm: fit_auc(X, y_used, i_dev, i_ho, seed)
               for arm, X in (("base", X_base), ("afd", X_afd), ("openfe", X_of))}
     proto.confirm_arms(list(scores))
     return {"seed": seed, "k": k, "afd": scores["afd"] - scores["base"],
