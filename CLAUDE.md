@@ -164,7 +164,9 @@ Paths below are relative to `agentic_feature_discovery_framework/`.
 ```
 afd/
   contracts.py     shared dataclasses; the only vocabulary agents exchange
-  dsl.py           36 typed ops (26 causal), compiler, canonicaliser
+  dsl.py           41 typed ops (31 causal), compiler, canonicaliser
+                   5 of them are the bounded-lookback family, registered but
+                   WITHHELD from the default op set -- see item 9
   data/            schema inference, IEEE loader, planted-signal oracle
   validate/        AST allowlist, sandboxed execution, leakage detection
   evaluation/      purged time folds, single-use holdout, paired scorer

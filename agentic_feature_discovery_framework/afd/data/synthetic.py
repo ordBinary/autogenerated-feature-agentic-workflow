@@ -114,6 +114,11 @@ def make_synthetic(
     velocity_weight: float = 0.7,
     hour_weight: float = 0.6,
     irreducible_noise_std: float = 1.35,
+    # A burst term no expanding aggregate can express: the time this card's
+    # last five events took. DEFAULT 0.0, which leaves the frame, the target
+    # and the answer key bit-identical to every oracle run measured before the
+    # window ops existed. Raise it only to test bounded-lookback ops.
+    window_weight: float = 0.0,
     n_distractor_keys: int = 0,
     name: str = "synthetic-ieee-like",
 ) -> tuple[pl.DataFrame, DatasetSpec, list[GroundTruthFeature]]:
@@ -239,6 +244,7 @@ def make_synthetic(
     expr_gap = "time_since_prev_by(TransactionDT, card_id)"
     expr_velocity = "count_by(combine(card_id, addr_id))"
     expr_hour = "hour_of(TransactionDT)"
+    expr_window = "wspan_by(TransactionDT, card_id, 5)"
 
     def _compute(expr: str) -> np.ndarray:
         s = frame.select(compile_expr(expr, columns, time_col=TIME_COL).alias("f"))["f"]
@@ -270,8 +276,24 @@ def make_synthetic(
     diurnal = np.cos(2 * np.pi * (hour_val - 3.0) / 24.0)
     term_hour = hour_weight * diurnal
 
+    # -- term 5 (optional): a burst only a bounded window can see -------------
+    # `wspan_by` measures the seconds this card's previous 5 events took. An
+    # expanding mean cannot express it: a card with a long quiet history and
+    # five charges in two minutes has an ordinary lifetime average and a tiny
+    # span. Rows with fewer than 5 earlier events contribute 0 rather than
+    # being coerced, for the same reason the null gap does above.
+    term_window = np.zeros(n_rows)
+    if window_weight:
+        span_val = _compute(expr_window)
+        span_null = np.isnan(span_val)
+        span_filled = np.where(span_null, np.nanmedian(span_val), span_val)
+        z_span = _zscore(np.log1p(np.clip(span_filled, 0, None)))
+        term_window = np.where(span_null, 0.0, -window_weight * z_span)
+
     irreducible = rng.normal(0.0, irreducible_noise_std, size=n_rows)
-    logit_no_intercept = term_ratio + term_gap + term_velocity + term_hour + irreducible
+    logit_no_intercept = (
+        term_ratio + term_gap + term_velocity + term_hour + term_window + irreducible
+    )
 
     intercept = _calibrate_intercept(logit_no_intercept, target_positive_rate)
     prob = _sigmoid(logit_no_intercept + intercept)
@@ -314,6 +336,19 @@ def make_synthetic(
             ),
         ),
     ]
+    if window_weight:
+        ground_truth.append(
+            GroundTruthFeature(
+                expr=expr_window,
+                effect_size=-window_weight,
+                description=(
+                    "Seconds spanned by this card's previous 5 transactions; a "
+                    "short span (a burst) raises fraud probability. Cards with "
+                    "fewer than 5 earlier events are neutral. No expanding "
+                    "aggregate can express this."
+                ),
+            )
+        )
 
     # dkeys are forced rather than left to the heuristic: at 3000 levels in
     # 120k rows they pass the integer ratio rule (0.025 < 0.03) only by

@@ -794,6 +794,62 @@ support for the claim.** The argument for relative constraints stands on what
 they cannot do — be unsatisfiable, or straddle their own noise — not on their
 record here, which is one clean case and one contaminated one.
 
+## Do rolling-window ops earn their place? Unresolved — and the sampler never finds them.
+
+Item 9, pre-registered at `974b076`. Five bounded-lookback ops (`wmean_by`,
+`wstd_by`, `wmax_by`, `wratio_to_mean_by`, `wspan_by`), all shifted by one row
+within the key so the current row never enters its own window. Measured at
+proposal level over 60 oracle seeds — **no model fits**, which is why the whole
+experiment costs seconds.
+
+The oracle gained an optional fifth planted term, `wspan_by(TransactionDT,
+card_id, 5)`, that no existing op can express. It defaults to off, so every
+oracle number above is unchanged.
+
+| | Arm A (36 ops) | Arm B (41 ops) | |
+|---|---:|---:|---|
+| Hit rate, all five signals | 0.357 | 0.383 | +0.027, **t = 1.05** |
+| Hit rate, four originals | 0.446 | 0.433 | ratio **0.972**, t = −0.45 |
+| Window signal found | **0** / 60 | **11** / 60 | |
+
+**VERDICT: UNRESOLVED. The window ops stay out of the default op set.** They are
+registered in `afd/dsl.py` and withheld by `exclude_ops=WINDOW_OPS` in the CLI;
+adopting them is deleting one line.
+
+### The dilution I predicted is not the problem
+
+Prediction on record was a hit-rate ratio of 0.92 on the four original signals,
+from one NUM op-choice node losing weight share (22.789/24.799). Observed 0.972,
+inside the 0.85–1.00 band, so **the model survives its losing condition** — but
+it survives without support. The dilution is not resolvable at all: t = −0.45,
+and 0.972 is consistent with 0.92 and with 1.00 alike. The dedup-relief effect
+noted in the pre-registration pushes the other way and cannot be separated here.
+
+**The binding constraint is the other side.** Arm B proposes the window signal
+in 11 runs of 60. Five ops, each with a four-value window size, multiply the
+expression space by about 20 in that neighbourhood — the `CONST` argument is a
+cost I did not count when I costed the family. Adding ops to a random sampler
+does not mainly hurt by crowding out; it hurts by making the new ops themselves
+hard to reach.
+
+### The fourth rule-design failure, and it is a new kind
+
+The pre-registration said: *"n = 60 seeds. Proposals cost milliseconds, so there
+is no reason to skimp and no power calculation to get wrong."*
+
+Resolving +0.027 at t = 2 needs **218 seeds**. I did not get the power
+calculation wrong — I did not do one, on the grounds that the resource was free.
+**Cheap does not mean sufficient.** Items 13 and 18 failed on bad thresholds;
+this one had a defensible rule and a design too small to exercise it, for a
+reason that sounded like diligence.
+
+Not re-run at 218. One shot per pre-registration.
+
+Two observations that a successor would have to argue for *before* running, not
+after, because both were chosen with the result already visible: shrinking the
+window-size choices would raise the hit rate by shrinking the space, and a
+larger n would resolve the primary endpoint. Neither is a plan. See item 9.
+
 ## How stable is a single run? It is not.
 
 Runs of 2026-08-06. This is the most consequential measurement in this file and
@@ -1316,8 +1372,23 @@ independent review agent.
    is between-key rather than within-key — would distinguish `card_id` from a
    decoy, and would still never touch the target. Untried, and it must get its
    own pre-registration.
-9. **[review] DSL gaps** beyond the one Part 2 names: no rolling windows, no
-   string operations, no quantile binning.
+9. **[review] DSL gaps.** ~~No rolling windows~~ **— built and measured;
+   UNRESOLVED, and they stay out of the default op set.** Five bounded-lookback
+   ops exist in `afd/dsl.py` and are withheld by `exclude_ops=WINDOW_OPS` in the
+   CLI. At proposal level over 60 seeds the five-signal hit rate went 0.357 →
+   0.383, t = 1.05 against a bar of 2. Dilution of the four original signals is
+   not detectable (ratio 0.972, t = −0.45); what binds is that the sampler
+   proposes the window signal in only 11 runs of 60, because each op carries a
+   four-value window size and the neighbourhood is ~20× larger than I costed.
+   n = 60 was chosen because proposals are free rather than from a power
+   calculation; +0.027 needs 218. See Part 3.
+
+   A successor must state its change *before* running, since both obvious ones
+   — fewer window sizes, more seeds — were visible only after the result. **Not
+   re-run.** Adoption would also oblige an end-to-end headline re-measurement,
+   which no proposal-level number can stand in for.
+
+   Still open and untouched: **no string operations, no quantile binning.**
 
 ## The actual experiment
 

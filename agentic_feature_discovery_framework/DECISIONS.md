@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**55 entries: 41 git-backed, 14 recalled.** Entries are
+**56 entries: 42 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -1062,7 +1062,47 @@ passed. Item 14 is the only clean support. DESIGN.md Part 3 now says so.
 **Reversible?:** Yes and cheaply — the deferral is a paragraph, and the owner
 can authorise the run. The prize is real: 12 points of oracle recall. What
 cannot be undone is running it first and arguing about it afterwards.
-**Source:** DESIGN.md item 19, PROTOCOL.md Rule 7
+**Source:** `4b5f95d` — DESIGN.md item 19, PROTOCOL.md Rule 7
+
+## 2026-08-08 — Window ops built and withheld; n = 60 was picked because it was free
+
+**Context:** Item 9 listed "no rolling windows" as a DSL gap. The language has
+expanding causal aggregates but no bounded lookback, which in fraud is the
+difference between a card's lifetime average and its last ninety seconds.
+**Chose:** Build the five ops, plant a window-only oracle term behind a
+default-off `window_weight`, and judge them at proposal level before spending
+any model fits. The pre-registered rule returned UNRESOLVED, so they are
+registered but withheld by `exclude_ops=WINDOW_OPS` in the CLI.
+**Rejected:** Adding them straight to the default op set, which would have
+silently changed every future run and invalidated the headline without a
+decision. Also rejected: time-bounded windows ("this card's last 24 hours"),
+which need a group-by-rolling join the `over()` compiler cannot emit;
+`wspan_by` recovers most of what they offer from the other side.
+**Trigger:** Roadmap item 9, with the measurement design taken from advisor
+guidance to cost the change at proposal level before building on it.
+
+**The failure worth keeping.** The pre-registration said n = 60 with "no power
+calculation to get wrong", because proposals cost milliseconds. Resolving the
+observed +0.027 at t = 2 needs 218 seeds. The error is new in kind: items 13 and
+18 wrote bad thresholds, this one wrote a defensible rule and then chose n from
+the price of the resource instead of from an effect size. **Cheap does not mean
+sufficient**, and the reasoning that produced it sounded like diligence.
+
+The substantive finding is that dilution was the wrong worry. Crowding out the
+four original signals is undetectable (ratio 0.972, t = −0.45). What binds is
+that a four-value window size on each of five ops makes the new neighbourhood
+about 20x larger, so the sampler reaches the planted window signal in 11 runs of
+60. Adding ops to a random sampler hurts mainly by making the new ops hard to
+find, not by displacing the old ones.
+
+**Reversible?:** Adoption is deleting one line in `afd/cli.py`; withholding is
+where they sit now. The oracle's new term is off by default, so no earlier
+number moved. One `afd/dsl.py` change does affect everything: CONST arguments
+now reach op builders as plain numbers rather than `pl.lit`, because
+`rolling_mean` will not take an Expr. `round_to` and `fillna` are covered by
+tests through the same path.
+**Source:** `974b076` (pre-registration),
+`experiments/window_ops_check.py`, DESIGN.md Part 3
 
 ## Known gaps in this log
 

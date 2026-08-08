@@ -35,6 +35,11 @@ from ..dsl import CAT, CONST, NUM, OPS, TIME, canonicalize, compile_expr, op_sum
 _CONST_CHOICES: dict[str, list[float]] = {
     "round_to": [1, 5, 10, 50, 100],
     "fillna": [0, -1, -999],
+    # Window lengths. Four values spanning "the last few" to "the last few
+    # dozen"; more would spend budget separating k=5 from k=6, which no
+    # dataset will resolve.
+    **{op: [3, 5, 10, 25] for op in
+       ("wmean_by", "wstd_by", "wmax_by", "wratio_to_mean_by", "wspan_by")},
 }
 _DEFAULT_CONSTS = [0, 1, 10]
 
@@ -178,6 +183,12 @@ class TemplatePlanner:
     # prior existed and consumes the rng in the same order, so every oracle
     # number measured so far stays reproducible as the control.
     key_cardinality: Callable[[str], int] | None = None
+
+    # Op names withheld from sampling. This exists so a control arm can be run
+    # against a registry that has grown, without deleting the new ops from
+    # `afd/dsl.py` and putting them back -- which would make the two arms
+    # differ by a code edit rather than by one setting (protocol rule 3).
+    exclude_ops: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         self._rng = random.Random(self.seed)
@@ -365,6 +376,7 @@ class TemplatePlanner:
             and not (TIME in op.arg_kinds and not spec.time_col)
             and not (CAT in op.arg_kinds and not categorical)
             and (op.causal or not self.causal_only)
+            and name not in self.exclude_ops
         ]
         if not candidates:
             return self._pick_col(pool) if pool else None
