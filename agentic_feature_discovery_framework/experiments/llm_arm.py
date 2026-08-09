@@ -215,7 +215,11 @@ def run_seed(seed: int, args) -> dict:
 
     proto = TemporalProtocol(n_folds=3, seed=seed)
     t = frame[spec.time_col].to_numpy().astype(np.float64)
-    hold = proto.take_holdout_for(ARMS, t, y)
+    # base is scored too, so it is part of the declared set. It carries no
+    # selection risk -- it is the fixed reference, named in the pre-registration
+    # before any run -- but confirm_arms rightly insists the declared and scored
+    # sets are identical, and it caught this omission.
+    hold = proto.take_holdout_for(("base", *ARMS), t, y)
     dev, ho = hold.train_idx, hold.val_idx
     used = np.concatenate([dev, ho])
     i_dev, i_ho = np.arange(dev.size), np.arange(dev.size, used.size)

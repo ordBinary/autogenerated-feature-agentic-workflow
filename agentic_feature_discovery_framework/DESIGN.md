@@ -1187,6 +1187,68 @@ An earlier IEEE run accepted one feature at a reported snr of 3.89. Under the
 corrected estimator its true snr was 1.94, below the 2.0 bar. It was a false
 accept caused by the bug below. The run above replaces it.
 
+## Item 10: the agentic LLM arm beats the random control, decisively, and it ran with no API key
+
+Pre-registered at `5b90654`. This is the first time the LLM planner arm has ever
+executed. It ran as an **agent in the loop**, not an `anthropic` API client: the
+framework wrote each prompt to a file, a cold sub-agent — inheriting none of the
+orchestrating context — fulfilled it from the file alone, and the orchestrating
+session acted only as a router that never read a prompt or a proposal. No key,
+no SDK, no money.
+
+Six fresh oracle seeds (100–105), disjoint from every seed used elsewhere. Both
+arms at iterations=2, proposals=20, evaluations=40. One holdout per seed served
+to a declared arm set.
+
+| | gain over base | sd | recovery | positive |
+|---|---:|---:|---:|---:|
+| control (random) | +0.01359 | 0.01470 | 0.208 | — |
+| **llm (agentic)** | **+0.05321** | 0.00765 | **0.750** | **6 / 6** |
+
+Paired difference **+0.03962**, se 0.00630, **t = 6.29**. Per-seed diffs
++0.042, +0.053, +0.012, +0.041, +0.035, +0.055 — every one positive. Against the
+pre-registered bar of t > 2 the verdict is **LLM beats control**, resolved even
+at n=6 because the effect is very large, which is exactly the escape clause the
+pre-registration named ("expected unresolved *unless the effect is very
+large*"). The LLM arm recovers 3 of 4 planted signals on average against the
+control's 0.8, and it does so at the same evaluation budget by proposing
+features that clear the gate far more often (18–23 accepted vs 1–10).
+
+### The caveat that keeps this honest
+
+**The control here is below its own headline.** At iterations=5 the control
+scores +0.03299 (the number that ships); at iterations=2, run here for pairing,
+it scores +0.01359. Fewer iterations means fewer refinement rounds, and the
+control has a `refine()` step that the LLM arm does not. So part of the LLM's
+margin is measured against a control weakened by the low iteration count. This
+does not overturn the result — both arms ran the identical budget, fixed before
+any number was seen, and 6/6 with t=6.29 is not a low-iteration artefact — but
+the *magnitude* would shrink at iterations=5, and the honest claim is
+directional-and-large, not "+0.040 exactly."
+
+### What can and cannot be said
+
+* **Can:** on the synthetic oracle, at equal evaluation budget, agentic LLM
+  planning beats random type-correct sampling, decisively and in every seed.
+  This is the falsifiable claim the control arm was built to test, and it holds.
+* **Cannot:** a magnitude that transfers to iterations=5 or to a deployment
+  budget — the control's own number moves with iterations, so the gap does too.
+* **Cannot:** anything about IEEE-CIS. Its solutions are in every capable
+  model's training data (a named threat to validity), which is why this ran on
+  the oracle, whose generator is private repo code no model has seen.
+
+### On blinding, because the result is strong
+
+The sub-agents reasoned fraud features from column *semantics* — `card_id`,
+`TransactionAmt`, `TransactionDT` — and proposed the obvious velocity and
+amount-anomaly features. That is the domain-knowledge advantage being tested,
+not a leak: the line the pre-registration drew is *derived from the schema* =
+valid, *copied from the answer key the orchestrator read* = contamination. The
+orchestrator never proposed, never read a proposal, and used a fixed spawn
+template carrying only file paths. The `.prompt`/`.response` files are the audit
+trail. One sub-agent early on fumbled its file paths and was discarded and
+re-run clean; its output never entered the result.
+
 ## Item 12's three fixes: two are dead on arithmetic, and no run was needed
 
 `experiments/gate_metric_premises.py`. **No model fits.** This is an audit, not
