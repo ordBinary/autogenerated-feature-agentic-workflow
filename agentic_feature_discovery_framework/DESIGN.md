@@ -1593,6 +1593,45 @@ independent review agent.
     Before running it: `pip install anthropic` and an API key are still
     required, and the run should be pre-registered like any other — what
     result would count as the LLM arm failing, written down first.
+
+    ### Is there a route without an API key? Three, and two are traps.
+
+    Asked by the owner on 2026-08-09. Checked rather than guessed.
+
+    **(a) A local open-weights model.** No money, and arguably a *cleaner*
+    test — a small model is far less likely to have memorised published
+    IEEE-CIS solutions, which is a named threat to validity above. Blocked on
+    hardware, not on principle: this machine has **no GPU, 12 CPU cores, 14 GB
+    RAM with ~3 GB free**, and no inference tooling installed (no ollama, no
+    llama.cpp, no torch). A 7B quantised model is ~5 GB. Item 10 needs roughly
+    1,000 generations per arm; on CPU that is days, and it would compete for
+    the memory that already had to be capped. **It also changes the claim** to
+    "a 7B local model beats random sampling", which is a different and weaker
+    result than the one this framework was built to test.
+
+    **(b) Claude-in-the-session as the planner.** Free, available, and
+    **invalid**. Whoever is reading this has read `afd/data/synthetic.py` and
+    therefore knows the oracle's planted answer key verbatim, and IEEE-CIS
+    solutions are public and in training data. That is recitation, which is
+    precisely the threat listed under *Known threats to validity*, and it
+    cannot be blinded away by an agent blinding itself. **This is the option
+    that looks free and is not.** It would produce a number, the number would
+    look good, and nothing in the run would show why it was worthless.
+
+    **(c) Drop the LLM and test the mechanism underneath it.** The question
+    beneath item 10 is whether *domain knowledge* in proposal generation beats
+    type-correct random sampling at equal budget. A hand-written, fraud-shaped
+    proposal prior is a free stand-in for that and runs tonight.
+
+    **(c) does not answer item 10 and must not be labelled as it.** It is a
+    different question with a different claim, and it needs its own item and
+    its own pre-registration. Item 8 already tried a prior over group *keys*
+    and came back unresolved; a prior over op families and templates is a
+    different object, and its predecessor's result is a warning about the
+    likely effect size, not a reason to skip the design.
+
+    So: item 10 stays blocked, and the block is money plus hardware, not
+    imagination.
 11. **Integrate external baselines.** The premise stands — without them this is
     internally valid and not comparable to published work. What was wrong was
     treating five tools as one job. **They have three different blockers, and

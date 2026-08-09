@@ -191,6 +191,33 @@ is a re-run and Rule 7 forbids it. A successor is legitimate when it changes
 the endpoint for a reason that was stated *before* the result, or when the
 owner signs off on the change with the selection risk stated plainly.
 
+### Rule 8 — Cap the resources of anything you start unattended
+
+This runs on the owner's machine, beside their browser and their editor. A run
+that exhausts memory does not fail politely; it takes the desktop with it, and
+the kernel may kill something other than the offender.
+
+**On 2026-08-09 an OpenFE fit on the full IEEE frame drove free memory to zero
+and had to be killed.** The cost is quadratic in column count — 9 usable
+columns on the oracle give 36 pairs, 431 on IEEE give 92,665 — and the estimate
+came from the oracle without noticing the exponent. A wall-clock `timeout` was
+set. It does nothing about memory.
+
+Before launching anything long:
+
+```bash
+systemd-run --user --scope -p MemoryMax=2500M -p MemorySwapMax=0 python -m ...
+```
+
+The cap SIGKILLs the offending process and leaves everything else alone. Set it
+from what is actually free, not from what the machine has. Check `free` first;
+a desktop session can be holding 11 of 14 GB before you start.
+
+**And cost the resource, not just the time.** "It worked on the oracle" is not
+an estimate when the new input is 48x wider and the algorithm is quadratic.
+This is the same failure as item 9's "proposals are free, so n = 60": a
+resource assumed rather than computed.
+
 ---
 
 ## 4. What counts as unresolved
