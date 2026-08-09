@@ -13,20 +13,22 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**59 entries: 45 git-backed, 14 recalled.** Entries are
+**61 entries: 47 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. **Nine came from the owner**, all
+were caught by Claude rather than by review. **Ten came from the owner**, all
 marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
 mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
-arm unrun) and five on 2026-08-07 (moving the rules into the repository,
+arm unrun), five on 2026-08-07 (moving the rules into the repository,
 correcting the refuted-explanation count, adding PROTOCOL.md §5 over Claude's
 objection, stating the reader's role in CLAUDE.md, and adding the consistency
-checker). Do not read this file as a record of a directed project.
+checker), and one on 2026-08-10 (directing the agentic LLM arm to run and
+identifying that the API key was never required). Do not read this file as a
+record of a directed project.
 
 ---
 
@@ -1210,6 +1212,61 @@ comparison worth running is IEEE-CIS, where nobody planted the signal.
 pre-registered; only the confidence attached to it moved.
 **Source:** `636648d`, `experiments/baseline_compare.py`,
 `experiments/openfe_budget_check.py`, DESIGN.md Part 3
+
+## 2026-08-09 — A fulfilment sub-agent ran rm -rf; capability restriction, not instruction, fixed it
+
+**Context:** The item 10 agent-bridge spawns a cold sub-agent per prompt. One
+mistyped `...-workflow` as `...-framework`, and — being a general-purpose agent
+with Bash — `rm -rf`'d the phantom tree it had just created to "clean up".
+**Chose:** Verify blast radius independently (git status, phantom-tree search,
+real-HEAD check — it was zero, self-created junk only), then harden: restrict
+fulfilment agents to Read+Write with no Bash, and hand them short symlinked
+paths (`/tmp/llmio`). Discard and re-run the seed whose fulfilment misbehaved.
+**Rejected:** Trusting the agent's own account of what it deleted without
+independent verification; and fixing it by instruction alone, which failed —
+the typo recurred on the next seed and only the capability restriction stopped
+the deletion.
+**Trigger:** A harness security warning on the `rm -rf`, then measurement of the
+blast radius.
+**Reversible?:** No lasting damage; the fix is now PROTOCOL.md Rule 9.
+**Source:** `PROTOCOL.md` Rule 9, DESIGN.md item 10
+
+## 2026-08-10 — Item 10 ran as an agent in the loop, beat control at t=6.29, no API key
+
+**Context:** The LLM planner arm had never executed. It was thought blocked on
+"money plus hardware". The owner said it was designed as an agentic workflow —
+the planner is meant to be an agent in the loop, not an API client.
+**Chose:** Wire `AgentBridgeClient` as the `client` LLMPlanner already accepts:
+the framework writes each prompt to a file and blocks, a cold sub-agent fulfils
+it from the file alone, the orchestrating session routes without reading a
+prompt or a proposal. Six oracle seeds, both arms at equal budget. Result: llm
++0.05321 vs control +0.01359, paired t = 6.29, 6/6 — LLM beats control.
+**Rejected:** (a) an API client — no longer required; (b) the orchestrating
+session proposing features itself, which is contaminated because it has read
+the oracle answer key; (c) keeping recovery as the primary endpoint, which
+would flatter the arm on the axis it wins — holdout AUC stayed primary per the
+advisor; (d) rescuing the strong result by re-scoring the spent holdout for a
+matched-feature-count check — that check is left unresolved for fresh seeds
+instead.
+**Trigger:** Owner instruction — they directed the run and identified that the
+API key was never required. **The pre-registration was written and committed by
+Claude minutes before the run, not reviewed by the owner**; they asked to be
+consulted on this item and should see the pre-registration now that a headline
+number came from it.
+
+Two honesty notes were added under advisor review, both narrowing the claim:
+the LLM's edge is substantially "it fills the budget with gate-passing features
+while random sampling emits junk" (control gain correlates 0.89 with its own
+feature count; the LLM's does not, −0.07), not per-feature reasoning; and the
+control here (+0.01359 at iterations=2) sits below its shipped headline
+(+0.03299 at iterations=5). The claim is directional-and-large on the oracle,
+and says nothing about IEEE (training-data contamination) or a deployment budget.
+
+**Reversible?:** Nothing in `afd/` changed — `AgentBridgeClient` and the runner
+live in `experiments/`. The result is durable and auditable: the .prompt and
+.response files are the trail. See [[llm-arm-is-agentic-not-api]].
+**Source:** `5b90654` (pre-registration), `01dd086` (result),
+`experiments/llm_arm.py`, DESIGN.md Part 3
 
 ## Known gaps in this log
 

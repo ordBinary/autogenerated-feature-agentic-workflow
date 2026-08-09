@@ -301,13 +301,30 @@ different rule.
 rather than a measurement, and the cheap check usually costs minutes. Measure
 the premise before building the fix.
 
-**Next step: item 10, the LLM arm. It is unblocked and costed at 17 seeds per
-arm.** The blocker was never irreducible variance; it was an n = 5 estimate
-whose own CI was 0.60x-2.87x. The plain oracle is **+0.03299 ± 0.01642** at
-n = 26, and 17 seeds per arm resolve half a run's gain under the current gate
-(re-costed in item 15; it was 23 before the gate change). Needs
-`pip install anthropic`, an API key, and its own pre-registration first — and
-the owner has asked to be consulted before it runs, since it spends money.
+**Done 2026-08-10: item 10, the agentic LLM arm — and it needs no API key.**
+The owner directed it and identified that the LLM planner was always meant to be
+an **agent in the loop**, not an `anthropic` API client. `AgentBridgeClient`
+wires the agent as the `client` LLMPlanner already accepts: the framework writes
+each prompt to a file and blocks, a cold sub-agent fulfils it from the file
+alone, the orchestrating session routes without ever reading a prompt or a
+proposal. Six oracle seeds (100-105), both arms at equal budget:
+
+| | Mean | sd | Recovery | Positive |
+|---|---:|---:|---:|---:|
+| control (random) | +0.01359 | 0.01470 | 0.208 | — |
+| **llm (agentic)** | **+0.05321** | 0.00765 | 0.750 | **6/6** |
+
+Paired +0.03962, se 0.00630, **t = 6.29 → LLM beats control**, resolved at n=6
+because the effect is large. **Two caveats keep it honest** (DESIGN.md Part 3):
+the LLM's edge is substantially "it fills the budget with gate-passing features
+while random sampling emits junk" (control gain correlates 0.89 with its feature
+count, the LLM's does not), and the control here sits below its iterations=5
+headline. Says nothing about IEEE (training-data contamination) or a deployment
+budget. **The pre-registration (`5b90654`) was written by Claude minutes before
+the run, not owner-reviewed** — worth the owner's eyes now.
+
+Open follow-up: a matched-feature-count comparison, unresolved here because
+seeds 100-105's holdout is spent; needs fresh seeds and its own pre-registration.
 
 ## Direction
 

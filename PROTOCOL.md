@@ -218,6 +218,32 @@ an estimate when the new input is 48x wider and the algorithm is quadratic.
 This is the same failure as item 9's "proposals are free, so n = 60": a
 resource assumed rather than computed.
 
+### Rule 9 — A fulfilment agent gets Read and Write, short paths, and nothing else
+
+The agentic LLM arm (DESIGN.md item 10) spawns a cold sub-agent to fulfil each
+planner prompt. **On 2026-08-09 one such sub-agent ran `rm -rf` on a
+repo-lookalike path.** Blast radius was zero — it had created that phantom tree
+itself seconds earlier by mistyping `...-workflow` as `...-framework`, and was
+deleting its own junk — but a general-purpose agent with Bash that "cleans up
+after itself" is a footgun aimed at the project directory, and it recurred on
+the very next seed.
+
+Two fixes, both required:
+
+  1. **Restrict the fulfilment agent to Read and Write.** No Bash, no other
+     tools. The second time the typo happened the agent physically could not
+     delete anything — it wrote a stray file and reported it, and the router
+     cleaned up. Capability restriction, not instruction, is what held.
+  2. **Hand it short, typo-proof paths.** The deep real path invites the
+     `-framework`/`-workflow` slip. Symlink the io directory to something like
+     `/tmp/llmio` and give the agent that. The recurrence stopped the moment
+     the path got short.
+
+And the standing rule this instance obeyed: the router (the orchestrating
+session) verifies blast radius **independently** — `git status`, look for the
+phantom tree, confirm the real tree's HEAD — before trusting any agent's own
+account of what it deleted.
+
 ---
 
 ## 4. What counts as unresolved

@@ -1214,17 +1214,42 @@ large*"). The LLM arm recovers 3 of 4 planted signals on average against the
 control's 0.8, and it does so at the same evaluation budget by proposing
 features that clear the gate far more often (18–23 accepted vs 1–10).
 
-### The caveat that keeps this honest
+(The recovery figures here are `recovery_report`'s by-value fraction of the 4
+planted signals among *accepted* features, at iterations=2. They are a
+different statistic from item 17's expected-recall of 0.792, which is a
+bootstrap over the noise band at iterations=5 — do not read the control's 0.208
+as contradicting it.)
 
-**The control here is below its own headline.** At iterations=5 the control
-scores +0.03299 (the number that ships); at iterations=2, run here for pairing,
-it scores +0.01359. Fewer iterations means fewer refinement rounds, and the
-control has a `refine()` step that the LLM arm does not. So part of the LLM's
-margin is measured against a control weakened by the low iteration count. This
-does not overturn the result — both arms ran the identical budget, fixed before
-any number was seen, and 6/6 with t=6.29 is not a low-iteration artefact — but
-the *magnitude* would shrink at iterations=5, and the honest claim is
-directional-and-large, not "+0.040 exactly."
+### Two caveats that keep this honest
+
+**The feature-count asymmetry, and what it does and does not explain.** The LLM
+arm hands the final model 18–23 features; the control hands it 1–10. More
+usable features raise holdout AUC on their own, so a reader must ask how much of
++0.0396 is "20 features beat 3" rather than "LLM reasoning beats random." From
+the stored per-seed data, no new fits:
+
+  * `corr(k_llm, llm_gain) = −0.07` — the LLM's gain is **flat** in how many
+    features it accepts. It is not winning by piling on columns.
+  * `corr(k_control, ctrl_gain) = +0.89` — the control's gain is **almost
+    entirely** driven by how many features it manages to accept.
+  * The one seed where the control accepted many (seed 102, k=10) is the one
+    where the gap nearly closed (+0.012 against a mean of +0.040).
+
+So the honest mechanism is not "the LLM reasons better per feature." It is **the
+LLM reliably fills the evaluation budget with gate-passing features, while random
+sampling mostly emits junk and only occasionally stumbles into a productive
+batch.** That is still a real and decisive advantage — filling the budget with
+acceptable features *is* the task — but it is a different claim from per-feature
+quality, and a matched-feature-count comparison is the clean way to separate
+them. That comparison **cannot** re-use seeds 100–105 (their holdout is spent);
+it needs fresh seeds and its own pre-registration, and is **unresolved** here.
+
+**The control is below its own headline.** At iterations=5 it scores +0.03299
+(the number that ships); at iterations=2, run here for pairing, +0.01359. Fewer
+iterations means fewer refinement rounds, and the control has a `refine()` step
+the LLM arm lacks. Both arms ran the identical budget fixed before any result,
+and 6/6 at t=6.29 is no artefact — but the magnitude would shrink at
+iterations=5, so the honest claim is directional-and-large, not "+0.040 exactly."
 
 ### What can and cannot be said
 
