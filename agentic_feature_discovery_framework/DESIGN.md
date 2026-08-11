@@ -1474,8 +1474,26 @@ Two things it must handle, and why it is not run here: OpenFE builds whole-frame
 non-causal statistics, so a fair comparison either restricts it to a
 development-fitted transform (as the feasibility harness does) or compares it
 against afd `--ops all` rather than `--ops causal` — and either choice needs
-stating in a pre-registration before the run. This is the open, costed next step
-of item 11.
+stating in a pre-registration before the run.
+
+**Built, smoke-tested, and stopped at three design forks** — the runner is
+`experiments/baseline_compare_ieee.py`, and its smoke tests (seed 0, no endpoint
+read) surfaced difficulties beyond feasibility:
+
+  * **Row count fights the temporal folds.** 30k IEEE rows span 7.8 days and the
+    1-day purge starves the first fold (768 train rows); 60k spans 14.9 days and
+    the folds are healthy, but 60k is at or over OpenFE's memory ceiling here.
+  * **The random planner finds almost nothing on reduced IEEE.** At 60k on the
+    40-column schema, `--ops all`, 40 evaluations, afd's template planner
+    accepted **zero** features — real IEEE signal is subtle and random
+    type-correct sampling rarely clears the gate. Both arms collapse onto base,
+    and OpenFE is starved because its feature count is tied to afd's.
+
+The three forks — shrink the purge (changes a leakage guarantee), give OpenFE a
+fixed k (drops equal-count fairness), or accept the comparison is out of reach on
+this machine — are an owner decision, not something to hack through unattended.
+The smoke tests did their job: they caught this before a flawed one-shot was
+committed. **This is where item 11 rests.**
 
 ## The bug that mattered
 

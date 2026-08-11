@@ -1,0 +1,15 @@
+{
+  "rows": [
+    {
+      "seed": 0,
+      "k": 0,
+      "afd": 0.0,
+      "openfe": 0.0,
+      "base": null,
+      "afd_s": 121.38698935508728,
+      "openfe_s": 0.0
+    }
+  ],
+  "t": NaN,
+  "verdict": "unresolved at n=1"
+}
