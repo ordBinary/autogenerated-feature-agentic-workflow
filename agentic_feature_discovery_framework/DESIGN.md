@@ -1240,9 +1240,26 @@ LLM reliably fills the evaluation budget with gate-passing features, while rando
 sampling mostly emits junk and only occasionally stumbles into a productive
 batch.** That is still a real and decisive advantage — filling the budget with
 acceptable features *is* the task — but it is a different claim from per-feature
-quality, and a matched-feature-count comparison is the clean way to separate
-them. That comparison **cannot** re-use seeds 100–105 (their holdout is spent);
-it needs fresh seeds and its own pre-registration, and is **unresolved** here.
+quality.
+
+**The matched-count check confirms it** (pre-registered `304cca6`,
+`experiments/matched_k_check.py`). Giving each arm k = k_control features and
+scoring on the development folds — the holdout is spent, so this cannot be a
+fresh test, and it is deliberately **biased toward the LLM** because both arms'
+features were selected on those folds and the LLM selected more:
+
+| | matched-k dev-fold gain |
+|---|---:|
+| control (its k features) | +0.01375 |
+| llm (its first k features) | +0.03456 |
+
+Paired +0.02081, t = 2.06 — barely over the bar, on a test tilted the LLM's
+way. And the per-seed split is the real evidence: on the three seeds where
+k_control = 1, the LLM's single best feature is **level with** the control's
+(+0.006 vs +0.006 twice, +0.019 vs +0.005 once) while its *full* set scores
++0.05–0.06. **Most of the headline +0.040 is feature count, not per-feature
+quality.** A fresh-seed holdout run at matched k would settle the residual
+t=2.06; it needs its own pre-registration and is not run here.
 
 **The control is below its own headline.** At iterations=5 it scores +0.03299
 (the number that ships); at iterations=2, run here for pairing, +0.01359. Fewer
