@@ -1450,6 +1450,33 @@ this cannot show*.
 and no one chose it to suit a DSL. That is the open half of item 11, and it
 needs its own design because OpenFE has no causality constraint.
 
+### The IEEE half is feasible after all — at 30k rows, and OpenFE is a real competitor there
+
+The first attempt drove memory to zero on the full 120k frame (431 columns,
+92,665 pairs). At the reduced symmetric 40-column schema (`IEEE_CORE` + 8
+card/addr keys, 780 pairs) OpenFE still OOM'd at 60k rows under a 2.5 GB cap.
+**At 30k rows it completes: 1998 candidates, 215s, peak RSS 2.56 GB**
+(`experiments/ieee_openfe_feasibility.py`, capped run). Memory scales with rows,
+so 30k is the working size on this 14 GB machine.
+
+And OpenFE's top features on IEEE are **nothing like** its crippled oracle
+showing:
+
+    (C1/C14)   (card1*addr1)   CombineThenFreq(card6,C10)
+    GroupByThenRank(C1,ProductCD)   (D2+card5)   (card2*addr1)
+
+`card1*addr1`, `CombineThenFreq`, `GroupByThenRank` are genuine UID-style
+aggregations — the family the best hand-built IEEE features live in. On IEEE,
+OpenFE is a real competitor, not a benchmark victim. **So the IEEE comparison is
+the one worth running, and it is now runnable.**
+
+Two things it must handle, and why it is not run here: OpenFE builds whole-frame,
+non-causal statistics, so a fair comparison either restricts it to a
+development-fitted transform (as the feasibility harness does) or compares it
+against afd `--ops all` rather than `--ops causal` — and either choice needs
+stating in a pre-registration before the run. This is the open, costed next step
+of item 11.
+
 ## The bug that mattered
 
 `feature_fraction=1.0` + `bagging_fraction=1.0` + `deterministic=True` made
@@ -1743,7 +1770,7 @@ independent review agent.
 
     | Baseline | State | Blocker |
     |---|---|---|
-    | **OpenFE** | **installed, runs** | none — 1257 candidates in 40s on 20k rows |
+    | **OpenFE** | **installed, runs; oracle done, IEEE feasible at 30k rows** | none |
     | featuretools/DFS | blocked | imports `pkg_resources`, removed in setuptools 81+ |
     | AutoFeat | blocked | requires `numpy<2`, `pandas<3`; we run 2.5 / 3.0 |
     | CAAFE | blocked | needs an LLM API key — same money gate as item 10 |
