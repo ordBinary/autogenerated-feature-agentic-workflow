@@ -13,21 +13,22 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**61 entries: 47 git-backed, 14 recalled.** Entries are
+**62 entries: 48 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. **Ten came from the owner**, all
+were caught by Claude rather than by review. **Eleven came from the owner**, all
 marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
 mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
 arm unrun), five on 2026-08-07 (moving the rules into the repository,
 correcting the refuted-explanation count, adding PROTOCOL.md §5 over Claude's
 objection, stating the reader's role in CLAUDE.md, and adding the consistency
-checker), and one on 2026-08-10 (directing the agentic LLM arm to run and
-identifying that the API key was never required). Do not read this file as a
+checker), and two on 2026-08-10 (directing the agentic LLM arm to run and
+identifying that the API key was never required; and adding PaySim as the
+second fraud dataset). Do not read this file as a
 record of a directed project.
 
 ---
@@ -1267,6 +1268,35 @@ live in `experiments/`. The result is durable and auditable: the .prompt and
 .response files are the trail. See [[llm-arm-is-agentic-not-api]].
 **Source:** `5b90654` (pre-registration), `01dd086` (result),
 `experiments/llm_arm.py`, DESIGN.md Part 3
+
+## 2026-08-10 — PaySim added as the second fraud dataset; imbalance and time grain were the work
+
+**Context:** The owner directed adding a second fraud dataset (they named
+PaySim) to lift the single-dataset validity threat — without it the framework
+risks being an IEEE-CIS script.
+**Chose:** `afd/data/paysim.py` + `--dataset paysim`. PaySim is structurally
+unlike IEEE on purpose: mobile-money transfers, balance-error signal, ~0.13%
+fraud only in TRANSFER/CASH_OUT. `isFlaggedFraud` dropped (a prior rule's
+output, not a raw input). Near-unique account ids kept as group keys with
+`auto_detect_id=False` so they are not stripped as identifiers.
+**Rejected:** Filtering to the two fraud-bearing types in the loader — it uses
+label knowledge and edges toward leakage; left to a future experiment to decide
+with a pre-registration. Also rejected: quoting any discovery result from the
+smoke run as a headline — the loader running is not the loop discovering.
+**Trigger:** Owner instruction (download authorised explicitly; 471 MB CSV from
+HuggingFace `theman10/paysim`, gitignored).
+
+Two changes PaySim forced were general framework gaps, not PaySim quirks:
+`--purge-seconds` (the 1-day purge is wrong for hour-grain data; you cannot
+purge finer than the grain), and the finding that coarse dense time needs a
+~1M-row sample for the quantile fold-split to balance. Both improve the
+framework for any future coarse-time dataset.
+
+**Reversible?:** The loader and CLI wiring are additive; existing datasets are
+untouched (`--purge-seconds` defaults to 86400). The data is gitignored, so a
+fresh clone has code without the 471 MB file, same as IEEE. 126 tests pass (9
+new PaySim tests, on a tiny in-memory fixture — no big-data dependency).
+**Source:** `afd/data/paysim.py`, `tests/test_paysim.py`, DESIGN.md "PaySim"
 
 ## Known gaps in this log
 

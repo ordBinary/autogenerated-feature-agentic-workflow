@@ -1291,6 +1291,54 @@ template carrying only file paths. The `.prompt`/`.response` files are the audit
 trail. One sub-agent early on fumbled its file paths and was discarded and
 re-run clean; its output never entered the result.
 
+## PaySim: the second fraud dataset, and what it forced into the framework
+
+The owner's standing direction was to stop this being an IEEE-CIS script that
+calls itself a fraud framework. PaySim is that second dataset, and it is
+deliberately unlike IEEE: a synthetic mobile-money log (6.36M rows, 11 raw
+columns), transfers between accounts rather than card purchases, where the known
+signal is **balance errors** — a fraudulent transfer empties the origin account,
+so `oldbalanceOrg - amount` fails to reconcile with `newbalanceOrig`. The DSL
+reaches that with `sub`/`div` on the balance columns; nothing is hard-coded.
+
+`--dataset paysim` loads it through `afd/data/paysim.py`. Three modelling
+decisions are recorded in that file's docstring; the load-bearing one is that
+`isFlaggedFraud` is **dropped**, because it is the output of PaySim's own naive
+rule, not a raw observation — keeping it would let the loop recite a hand-rule
+that is a weak copy of the label.
+
+Integrating it surfaced two problems that were **general framework gaps**, not
+PaySim quirks, and fixing them improved the framework:
+
+1. **Time grain.** PaySim's time is an integer hour (`step`), exposed as
+   `step * 3600` seconds. The 1-day default purge (86400 s) is disproportionate
+   to an hour-grain dataset sampled over a few days. `--purge-seconds` now
+   exposes it (default 86400, unchanged for IEEE/synthetic); PaySim wants 3600.
+   You cannot purge finer than the time grain, and the framework had no way to
+   say so before.
+
+2. **Coarse time needs a big sample.** PaySim's early steps are dense — the
+   first 250k rows span only ~13 hours, fewer distinct time values than the
+   quantile fold-split can balance, so folds starve. It needs **~1M rows (96
+   steps)** for healthy folds: at 1.06M rows the three validation folds carry
+   63 / 157 / 111 frauds. Fraud is ~0.13% and concentrated (TRANSFER 0.77%,
+   CASH_OUT 0.18%, zero in the other three types), so the sample must be large
+   for both the time span and the positive count.
+
+The near-unique account ids (`nameOrig` 6.35M levels, `nameDest` 2.72M) are
+forced categorical and kept as **group keys, not base features** (`paysim-core`
+excludes them). `auto_detect_id` is off for PaySim: it would file `nameOrig` as
+an identifier and strip it, but a near-unique origin is exactly a key the loop
+should be free to weigh and reject.
+
+**The claim this supports is narrow and honest:** the framework *runs
+end-to-end on a second, structurally different fraud dataset* — the loader, the
+temporal protocol, the DSL, the gate and the holdout all work on PaySim. Whether
+it *discovers strong features* there is a separate research question with its own
+difficulty (the same wide-noise-band-under-imbalance issue seen on IEEE-60k),
+and it needs its own pre-registered study, not a headline lifted from a smoke
+run.
+
 ## Item 12's three fixes: two are dead on arithmetic, and no run was needed
 
 `experiments/gate_metric_premises.py`. **No model fits.** This is an audit, not

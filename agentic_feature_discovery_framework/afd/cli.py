@@ -35,7 +35,8 @@ from .orchestrator import LoopConfig, Orchestrator
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="afd", description=__doc__)
-    p.add_argument("--dataset", choices=["synthetic", "ieee"], default="synthetic")
+    p.add_argument("--dataset", choices=["synthetic", "ieee", "paysim"],
+                   default="synthetic")
     p.add_argument("--planner", choices=["template", "llm"], default="template")
     p.add_argument("--model", default="claude-sonnet-5", help="model for --planner llm")
     p.add_argument("--seed", type=int, default=0)
@@ -64,6 +65,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--n-seeds", type=int, default=3, help="model seeds per fold")
     p.add_argument("--folds", type=int, default=3)
     p.add_argument(
+        "--purge-seconds", type=float, default=86400.0,
+        help=(
+            "Gap between a fold's train end and validation start, removing the "
+            "temporal-leakage overlap that backward-looking features create. "
+            "Default 86400 (1 day) suits IEEE/synthetic. PaySim's time grain is "
+            "1 hour and its early steps are dense, so a smaller purge (e.g. "
+            "3600) is appropriate there -- you cannot purge finer than the grain."
+        ),
+    )
+    p.add_argument(
         "--memory-dir",
         default=None,
         help=(
@@ -75,13 +86,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--base-cols",
-        choices=["auto", "ieee-core"],
+        choices=["auto", "ieee-core", "paysim-core"],
         default="auto",
         help=(
             "Baseline feature set. 'ieee-core' uses TransactionAmt, C1-C14, "
             "D1-D15 and dist1/dist2 rather than all 394 columns. The V1-V339 "
             "block is anonymised, largely redundant, and dominates fit time "
-            "without changing what the loop is being asked to discover."
+            "without changing what the loop is being asked to discover. "
+            "'paysim-core' uses amount, step, type and the four balance "
+            "columns, leaving the near-unique account ids as group keys only."
         ),
     )
     p.add_argument(
@@ -157,6 +170,10 @@ def main(argv: list[str] | None = None) -> int:
             seed=args.seed,
             n_distractor_keys=args.distractor_keys,
         )
+    elif args.dataset == "paysim":
+        from .data.paysim import load_paysim
+
+        frame, spec = load_paysim(sample_rows=args.sample_rows)
     else:
         from .data.ieee import load_ieee
 
@@ -165,11 +182,17 @@ def main(argv: list[str] | None = None) -> int:
     y = frame[spec.target].to_numpy().astype(np.int8)
 
     base_columns = None
-    if args.base_cols == "ieee-core":
+    if args.base_cols == "paysim-core":
+        from .data.paysim import PAYSIM_CORE
+
+        present = set(frame.columns)
+        base_columns = [c for c in PAYSIM_CORE if c in present]
+    elif args.base_cols == "ieee-core":
         present = set(frame.columns)
         base_columns = [c for c in IEEE_CORE if c in present]
 
-    protocol = TemporalProtocol(n_folds=args.folds, seed=args.seed)
+    protocol = TemporalProtocol(
+        n_folds=args.folds, seed=args.seed, purge_seconds=args.purge_seconds)
     harness = EvalHarness(
         frame=frame,
         y=y,

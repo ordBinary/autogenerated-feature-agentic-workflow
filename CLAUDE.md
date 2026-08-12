@@ -336,9 +336,17 @@ Domain knowledge in the op set and planner prompt is wanted. The line to hold:
   dataset. IEEE-CIS solutions are public, so hard-coding known-good features
   turns discovery into recitation and destroys the research claim.
 
-A second fraud dataset (PaySim, Sparkov) is on the list for the same reason:
-without one, this risks being an IEEE-CIS script that calls itself a fraud
-framework.
+**Done 2026-08-10: PaySim is the second fraud dataset.** `--dataset paysim`
+loads it through `afd/data/paysim.py`; the 471 MB CSV is gitignored under
+`data/raw/` and caches to parquet on first load. It is deliberately unlike
+IEEE — mobile-money transfers, not card purchases; the signal is balance
+errors, not card-history aggregation; fraud is ~0.13% and only in TRANSFER and
+CASH_OUT. Two things it forced into the framework, both general improvements:
+`--purge-seconds` (PaySim's time grain is 1 hour, so the 1-day default purge is
+wrong for it), and the discovery that its dense early steps need a ~1M-row
+sample for the temporal folds to have enough distinct time values. See
+DESIGN.md "PaySim". A third fraud dataset (Sparkov) would still add value, but
+the single-dataset threat is now lifted.
 
 ## Working style the owner has asked for
 
