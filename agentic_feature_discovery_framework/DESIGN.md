@@ -1493,7 +1493,37 @@ The three forks — shrink the purge (changes a leakage guarantee), give OpenFE 
 fixed k (drops equal-count fairness), or accept the comparison is out of reach on
 this machine — are an owner decision, not something to hack through unattended.
 The smoke tests did their job: they caught this before a flawed one-shot was
-committed. **This is where item 11 rests.**
+committed.
+
+### Fork B was run, and the IEEE comparison is infeasible — for a deeper reason than memory
+
+The owner chose fork B: **afd `--ops causal` vs OpenFE whole-frame, fixed k=20,
+60k rows** (pre-registered `8a49a4a`). The op-class asymmetry favours OpenFE on
+purpose — it may build features that see the row's future, which afd cannot.
+Four analysis seeds (seed 0 dropped: a stale process wrote it in the old schema,
+and re-reading its holdout under two configs is a double look):
+
+| | gain over base | avg k |
+|---|---:|---:|
+| afd (causal) | −0.00036 ± 0.00071 | **0.25** |
+| OpenFE (whole-frame) | +0.00022 ± 0.00145 | 20.0 |
+
+Paired **t = −0.75 — unresolved**, and both arms sit at zero. **Neither tool
+finds signal on 60k IEEE.**
+
+The diagnosis is the finding, and it is not about OpenFE's memory (solved at
+60k): **afd's discovery loop and OpenFE have no overlapping working row count.**
+afd's random planner clears its per-run noise band only with enough rows — the
+deployable +0.00537 needed 120k — and at 60k it accepts 0.25 features per run
+and patience-halts. `--ops causal` did not change this, so it is the row count,
+not the op class. But 120k is exactly where OpenFE OOMs. There is no size on
+this 14 GB machine where both work: 60k (both run, afd finds nothing) and 120k
+(afd works, OpenFE dies) do not meet.
+
+**So the same-machine IEEE comparison is out of reach** — not abandoned for
+convenience, but shown infeasible by running the fork the owner chose. A machine
+with more memory (OpenFE at 120k) or a genuinely lighter external baseline would
+reopen it. **This is where item 11 rests.**
 
 ## The bug that mattered
 
