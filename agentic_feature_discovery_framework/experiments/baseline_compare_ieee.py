@@ -1,30 +1,15 @@
 """Item 11, the honest half: afd against OpenFE on IEEE-CIS, both on one schema.
 
-STATUS: BUILT, NOT YET A LIVE ONE-SHOT. Two smoke tests (seed 0) exposed design
-difficulties that must be resolved before this becomes a binding pre-registration
-and is run. No comparison endpoint has been read -- the smoke runs produced only
-wiring/feasibility outcomes, not a paired result.
+Pre-registration. The design fork was chosen by the owner on 2026-08-10:
+**fixed k at 60k rows.** Written and committed BEFORE any analysis-seed endpoint
+was read; wiring was smoke-tested on throwaway seed 99 only.
 
-  1. Row count vs temporal folds. 30k IEEE rows span only 7.8 days, and the
-     1-day purge then starves the first fold (768 train rows). 60k spans 14.9
-     days and the folds are healthy -- but 60k is at or over OpenFE's memory
-     ceiling on this 14 GB machine (30k peaked 2.56 GB), and the 60k smoke run
-     never reached the OpenFE fit to confirm, because:
-
-  2. afd's random template planner accepted ZERO features on the reduced
-     40-column IEEE schema at 60k, --ops all, 40 evaluations. Real IEEE signal
-     is subtle and random type-correct sampling rarely clears the gate in 40
-     tries. That collapses both arms onto base and makes the comparison
-     degenerate, and it starves OpenFE (its k is tied to afd's accepted count).
-
-These are genuine forks, not bugs: whether to shrink the purge (changes a
-leakage guarantee), give OpenFE a fixed k independent of afd (drops the equal-
-count fairness principle), or accept that the same-rows same-machine IEEE
-comparison is out of reach here. They want an owner decision before a one-shot
-is committed. See DESIGN.md item 11.
-
-The design below (one schema for both arms, both unconstrained, OpenFE dev-fitted
-at k = afd's count) is the intended shape and is kept for when a fork is chosen.
+The two smoke findings that shaped it (seed 0, no endpoint kept, then discarded):
+  * 30k rows span 7.8 days and the 1-day purge starves the first fold; **60k**
+    spans 14.9 days and the folds are healthy.
+  * afd's random template planner accepted zero features on the reduced schema
+    at 40 evaluations, which under the old "OpenFE gets k = afd's count" rule
+    starved OpenFE. The fix, chosen by the owner: **a fixed budget.**
 
 =============================================================================
 WHY THIS IS THE COMPARISON THAT MATTERS
@@ -51,17 +36,33 @@ base model are built from this reduced frame, exactly the columns OpenFE gets.
 Giving afd all 431 columns while OpenFE gets 40 would be the mirror of the
 handicap afd criticised OpenFE for on the oracle. Both search identical ground.
 
-**2. Both arms unconstrained.** OpenFE builds whole-frame, non-causal
-statistics and cannot be made causal. So afd runs `--ops all` (its non-causal
-op set), not `--ops causal`. This is a fair benchmark comparison and it is
-**not** the deployable afd number -- the deployable number uses causal ops and
-is reported separately in this file. Stated here so the reader does not read a
-benchmark win as a deployment claim.
+**2. afd causal vs OpenFE whole-frame -- an ASYMMETRY that favours OpenFE, on
+purpose.** The owner chose this fork on 2026-08-10 after the `--ops all` version
+found that afd's random planner clears the weak IEEE gate zero times: at 60k on
+the reduced schema it patience-halts with k=0, whatever the evaluation budget.
+So afd runs `--ops causal` -- its deployable, working config, the only one that
+finds IEEE signal (+0.00537 at 120k). OpenFE stays unconstrained: it builds
+whole-frame, non-causal statistics that see the row's own future, which afd is
+forbidden. **This handicaps afd**, and that is the point -- if afd's causal,
+deployable features still match OpenFE's leak-tolerant ones, that is the
+strongest form of the comparison. A reader must NOT read this as "afd's random
+planner beats OpenFE at equal footing"; the footing is deliberately tilted
+toward OpenFE.
+
+**3. Fixed budget, not matched count.** Each tool delivers UP TO K_FIXED=20
+features, independent of the other: OpenFE its top 20, afd its accepted set
+capped at 20 (from iterations=12, evaluations=150 -- generous, because at 60
+evaluations the random planner cleared the weak IEEE gate zero times). This
+replaces
+the oracle version's equal-delivered-count rule, which starved OpenFE when afd
+found little. **The cost, stated in advance: afd may deliver fewer than 20**, so
+the count can now favour OpenFE -- the reverse of the oracle. Both counts are
+reported, and a gain difference that tracks the count difference is called as
+count, not quality.
 
 OpenFE is fit on the development period only, never on the holdout. Both arms
-are scored by the same LightGBM config on the same rows, at equal delivered
-feature count (OpenFE gets k = afd's accepted count per seed), holdout served
-once to a declared arm set.
+are scored by the same LightGBM config on the same rows, holdout served once to
+a declared arm set.
 
 =============================================================================
 POWER AND THE RULE (pre-registered)
@@ -109,6 +110,17 @@ N_SEEDS = 5
 ROWS = 60_000
 T_BAR = 2.0
 ARMS = ("base", "afd", "openfe")
+# Fixed budget, the owner's chosen fork: each tool delivers UP TO this many
+# features, independent of the other. OpenFE always gets its top K_FIXED; afd
+# delivers its accepted set capped at K_FIXED. This drops the oracle version's
+# equal-delivered-count rule -- which starved OpenFE when afd's random planner
+# found little -- and both counts are reported so the asymmetry is visible.
+K_FIXED = 20
+# Generous, because real IEEE signal is weak: at 60 evaluations the random
+# planner cleared the gate zero times on the reduced schema (throwaway seed 99).
+# More tries = more chances a random feature clears the per-run noise band.
+AFD_ITERATIONS = 12
+AFD_EVALUATIONS = 150
 
 
 def reduced_frame(sample_rows):
@@ -147,9 +159,11 @@ def afd_exprs(frame, spec, y, seed):
     orch = Orchestrator(
         frame=frame, spec=spec, harness=harness,
         store=MemoryStore(f"runs/ieee_cmp/{int(time.time())}_{seed}"),
-        planner=TemplatePlanner(seed=seed, exclude_ops=WINDOW_OPS),
+        planner=TemplatePlanner(seed=seed, causal_only=True,
+                                exclude_ops=WINDOW_OPS),
         critic=RuleCritic(),
-        budget=Budget(max_iterations=6, max_evaluations=40),
+        budget=Budget(max_iterations=AFD_ITERATIONS,
+                      max_evaluations=AFD_EVALUATIONS),
         config=LoopConfig(score_holdout=False, runs_dir="runs/ieee_cmp"),
         seed=seed,
     )
@@ -170,12 +184,9 @@ def run_seed(seed, args):
     y = frame[spec.target].to_numpy().astype(np.int8)
 
     t0 = time.time()
-    exprs = afd_exprs(frame, spec, y, seed)
+    exprs = afd_exprs(frame, spec, y, seed)[:K_FIXED]  # afd delivers up to K
     afd_s = time.time() - t0
-    k = len(exprs)
-    if k == 0:
-        return {"seed": seed, "k": 0, "afd": 0.0, "openfe": 0.0, "base": None,
-                "afd_s": afd_s, "openfe_s": 0.0}
+    k_afd = len(exprs)
 
     proto = TemporalProtocol(n_folds=3, seed=seed)
     t = frame[spec.time_col].to_numpy().astype(np.float64)
@@ -193,7 +204,7 @@ def run_seed(seed, args):
         frame.select(compile_expr(e, fcols, time_col=spec.time_col).alias("v")
                      )["v"].cast(pl.Float64).to_numpy()[used] for e in exprs])
 
-    # OpenFE on the same reduced frame, dev-fitted, top-k.
+    # OpenFE on the same reduced frame, dev-fitted, always its fixed top-K.
     df = frame.drop([spec.target]).to_pandas()
     for c in df.columns:
         if str(df[c].dtype) in ("object", "string"):
@@ -202,7 +213,7 @@ def run_seed(seed, args):
     t1 = time.time()
     feats = OpenFE().fit(data=df.iloc[dev], label=y_ser.iloc[dev],
                          n_jobs=args.n_jobs, verbose=False)
-    of_dev, of_ho = transform(df.iloc[dev], df.iloc[ho], feats[:k],
+    of_dev, of_ho = transform(df.iloc[dev], df.iloc[ho], feats[:K_FIXED],
                               n_jobs=args.n_jobs)
     openfe_s = time.time() - t1
     new = [c for c in of_dev.columns if c.startswith("autoFE_f_")]
@@ -213,7 +224,8 @@ def run_seed(seed, args):
     scores = {arm: fit_auc(X, y_used, i_dev, i_ho, seed)
               for arm, X in (("base", X_base), ("afd", X_afd), ("openfe", X_of))}
     proto.confirm_arms(list(scores))
-    return {"seed": seed, "k": k, "afd": scores["afd"] - scores["base"],
+    return {"seed": seed, "k_afd": k_afd, "k_openfe": len(new),
+            "afd": scores["afd"] - scores["base"],
             "openfe": scores["openfe"] - scores["base"], "base": scores["base"],
             "afd_s": afd_s, "openfe_s": openfe_s, "exprs": exprs}
 
@@ -225,10 +237,11 @@ def score(rows):
     se = d.std(ddof=1) / np.sqrt(len(d)) if len(d) > 1 else float("nan")
     t = float(d.mean() / se) if se else float("nan")
     print(f"\n{'=' * 70}\nITEM 11 IEEE ({len(rows)} seeds, one schema)\n{'=' * 70}")
+    ka = np.mean([r["k_afd"] for r in rows]); ko = np.mean([r["k_openfe"] for r in rows])
     print(f"  afd    gain over base   {a.mean():+.5f} +- {a.std(ddof=1):.5f}   "
-          f"positive {int((a > 0).sum())}/{len(a)}")
+          f"positive {int((a > 0).sum())}/{len(a)}   avg k {ka:.1f}")
     print(f"  openfe gain over base   {o.mean():+.5f} +- {o.std(ddof=1):.5f}   "
-          f"positive {int((o > 0).sum())}/{len(o)}")
+          f"positive {int((o > 0).sum())}/{len(o)}   avg k {ko:.1f}")
     print(f"  paired afd - openfe     {d.mean():+.5f}, se {se:.5f}, t = {t:.2f}   "
           f"afd ahead {int((d > 0).sum())}/{len(d)}")
     verdict = ("afd beats OpenFE" if t > T_BAR else "OPENFE BEATS AFD"
@@ -260,9 +273,9 @@ def main() -> int:
             r = run_seed(seed, args)
             rows.append(r)
             json.dump({"rows": rows}, open(args.out, "w"), indent=2)
-            print(f"seed {seed}: k={r['k']}  afd {r['afd']:+.5f}  "
-                  f"openfe {r['openfe']:+.5f}  ({r['afd_s']:.0f}s/{r['openfe_s']:.0f}s)",
-                  flush=True)
+            print(f"seed {seed}: k_afd={r['k_afd']} k_of={r['k_openfe']}  "
+                  f"afd {r['afd']:+.5f}  openfe {r['openfe']:+.5f}  "
+                  f"({r['afd_s']:.0f}s/{r['openfe_s']:.0f}s)", flush=True)
     if rows:
         t, verdict = score(rows)
         json.dump({"rows": rows, "t": t, "verdict": verdict}, open(args.out, "w"), indent=2)
