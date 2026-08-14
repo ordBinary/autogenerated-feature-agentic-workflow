@@ -1257,9 +1257,63 @@ Paired +0.02081, t = 2.06 — barely over the bar, on a test tilted the LLM's
 way. And the per-seed split is the real evidence: on the three seeds where
 k_control = 1, the LLM's single best feature is **level with** the control's
 (+0.006 vs +0.006 twice, +0.019 vs +0.005 once) while its *full* set scores
-+0.05–0.06. **Most of the headline +0.040 is feature count, not per-feature
-quality.** A fresh-seed holdout run at matched k would settle the residual
-t=2.06; it needs its own pre-registration and is not run here.
++0.05–0.06. On the dev folds, most of the headline +0.040 looked like feature
+count. A fresh-seed holdout run at matched k would settle the residual t=2.06; it
+needs its own pre-registration and is not run here.
+
+### The matched-k holdout run (2026-08-15) — per-feature quality is real
+
+Pre-registered in `experiments/matched_k_holdout_prereg.md` and run by
+`experiments/matched_k_holdout.py` (runner committed before any number). Fresh
+seeds 200–211 (n=12), config identical to item 10 — iterations=2, proposals=20,
+evaluations=40, synthetic, default gate, default 86400 s purge — so the arms do
+not drift from the item-10 comparison. Four arms on ONE holdout per seed via
+`take_holdout_for(("base","control","llm_matched","llm_full"))`; matching is by
+construction, `llm_matched = accepted_llm[:k_control]` in acceptance order, not
+top-k by delta. 24/24 planner prompts fulfilled by cold sub-agents; the
+`.prompt`/`.response` files are the audit trail.
+
+| arm | holdout gain over base | k̄ |
+|---|---:|---:|
+| control | +0.02479 ± 0.01693 | 4.83 |
+| llm_matched | +0.05053 ± 0.00842 | 4.83 |
+| llm_full | +0.05353 ± 0.00708 | 20.83 |
+
+**PRIMARY: paired `llm_matched − control` = +0.02574, se 0.00664, t = 3.88,
+positive 11/12.** The losing condition was |t| < 2.0; it is cleared. So **at
+equal k the LLM still wins — the item-10 advantage is NOT explained by feature
+count.**
+
+This does not retract the earlier observation, which stands: *within* each arm,
+control's gain still tracks its feature count (k=2 seeds give +0.007/+0.010; the
+k=8 seed gives +0.053) and the LLM's does not. What the holdout adds is the
+matched contrast the dev-fold test could not resolve cleanly. And the sharpest
+number is on the LLM side: **`llm_matched` +0.05053 at k̄ 4.83 versus `llm_full`
++0.05353 at k̄ 20.83 — the LLM's first ~5 accepts carry ~94% of its whole gain;
+the remaining 16 features add +0.003.** The LLM's budget-filling is nearly
+irrelevant to its gain, which refutes the quantity explanation on the LLM side
+directly, measured rather than inferred. `llm_full − control` is +0.02874,
+t = 4.49, the item-10 total re-read on fresh seeds.
+
+The runner's verdict string says "caveat removed"; that overstates and is
+corrected here — the within-arm quantity observation was never wrong. **Seeds
+200–211's holdout is now spent.** The open follow-ups this invites — a
+deployment budget, and IEEE — are NOT run from these seeds, and IEEE stays
+blocked on the training-data contamination threat item 10 already names.
+
+### A gate-calibration observation, recorded not acted on
+
+Control's holdout gain is +0.02479 with sd **0.01693 — twice the LLM's 0.00842**
+— and it collapses on the seeds where control accepted few features (seed 204,
+k=5 → +0.005; seed 208, k=3 → +0.002). The gate admitted those features because
+they cleared the per-run noise band on the validation folds, and then they
+delivered near-zero on the holdout. This is validation overfitting reaching the
+holdout end-to-end, the first time it has been seen that way rather than against
+synthetic nulls; it sits next to item 7's held-out-null false-accept rate of
+14.6%. It is recorded here as an observation with its n behind it. It is **not**
+turned into a roadmap item with a proposed fix in the same breath — the premise
+would need its own measurement first, the pattern this file warns about
+repeatedly.
 
 **The control is below its own headline.** At iterations=5 it scores +0.03299
 (the number that ships); at iterations=2, run here for pairing, +0.01359. Fewer

@@ -315,16 +315,26 @@ proposal. Six oracle seeds (100-105), both arms at equal budget:
 | **llm (agentic)** | **+0.05321** | 0.00765 | 0.750 | **6/6** |
 
 Paired +0.03962, se 0.00630, **t = 6.29 → LLM beats control**, resolved at n=6
-because the effect is large. **Two caveats keep it honest** (DESIGN.md Part 3):
-the LLM's edge is substantially "it fills the budget with gate-passing features
-while random sampling emits junk" (control gain correlates 0.89 with its feature
-count, the LLM's does not), and the control here sits below its iterations=5
-headline. Says nothing about IEEE (training-data contamination) or a deployment
-budget. **The pre-registration (`5b90654`) was written by Claude minutes before
-the run, not owner-reviewed** — worth the owner's eyes now.
+because the effect is large. Says nothing about IEEE (training-data
+contamination) or a deployment budget. The within-arm observation stands:
+control's gain correlates 0.89 with its feature count, the LLM's does not.
 
-Open follow-up: a matched-feature-count comparison, unresolved here because
-seeds 100-105's holdout is spent; needs fresh seeds and its own pre-registration.
+**Done 2026-08-15: item 10 matched-k follow-up — the advantage is per-feature
+quality, not count.** Pre-registered (`experiments/matched_k_holdout_prereg.md`,
+runner committed before any number), fresh seeds 200–211, config identical to
+item 10, four arms on one holdout per seed, matched by construction
+(`accepted_llm[:k_control]` in acceptance order). **At equal k the LLM still
+wins: paired `llm_matched − control` +0.02574, se 0.00664, t = 3.88, 11/12** —
+so the item-10 edge is NOT explained by feature count. The sharpest number:
+`llm_matched` +0.05053 at k̄ 4.83 vs `llm_full` +0.05353 at k̄ 20.83 — **the
+LLM's first ~5 accepts carry ~94% of its gain**; the other 16 add +0.003. This
+does not retract the 0.89 within-arm observation (it stands); it resolves the
+matched contrast the dev-fold test could not. A side observation, recorded not
+acted on: control's holdout gain (sd 0.017, 2× the LLM's) collapses on low-k
+seeds — gate-admitted, validation-overfit features delivering ~0 on the holdout,
+seen end-to-end for the first time. **Seeds 200–211's holdout is now spent.** The
+LLM-arm pre-reg `5b90654` was still Claude-written, not owner-reviewed — worth
+the owner's eyes.
 
 ## Direction
 
