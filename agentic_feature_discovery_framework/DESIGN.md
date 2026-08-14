@@ -1364,10 +1364,24 @@ wall-clock and the gate throughput) at 1.06M rows, `--ops causal --purge-seconds
    aggregations were the predicted mule signal — `cmax_by(newbalanceOrig,
    nameDest)`, `delta_prev_by(oldbalanceOrg, nameDest)` — positive but weak,
    because the 50k screening slice (item 5) has sparse `nameDest` repetition, so
-   the destination key is starved where candidates are *selected*. And the
-   balance-error arithmetic is redundant: the raw balances are already in
-   `paysim-core`, so the tree captures most of the signal and only the ratio's
-   nonlinearity adds the sliver measured.
+   the destination key is starved where candidates are *selected*. The best
+   single form the sampler found, `abs(div(newbalanceDest, oldbalanceOrg))`, is
+   a destination/origin balance *ratio* — not the balance-error identity the
+   loader names as PaySim's known signal, which the 72 random draws never
+   proposed at all.
+
+   So the identity was built by hand and scored on the same frame, to separate
+   "the sampler missed a gate-clearer" from "the signal is genuinely sub-band"
+   (`scratchpad/balance_error_check.py`, no holdout). The identity
+   `sub(sub(oldbalanceOrg, amount), newbalanceOrig)` reaches **delta +0.00235,
+   61% of the band** — marginally the strongest single form, and still below the
+   gate. Its destination mirror is +0.00174 (45%). **Measured, not inferred: the
+   balance-error signal is redundant with the raw balances already in
+   `paysim-core`** — the base tree splits on them directly, so even the exact
+   identity adds only a sub-band sliver. The sampler did not miss a gate-clearer,
+   and — the reframe worth ruling out — a domain-aware planner that *did* propose
+   the identity would still be rejected, so PaySim is not, on this base set, a
+   ready LLM-arm target.
 
 **Verdict: a discovery study run today would honestly accept ~0 and report a
 near-null holdout — a true but boring negative, learned here at the cost of no
