@@ -1886,8 +1886,41 @@ independent review agent.
    ranks keys by *shape* alone. Ranking them by shape plus a target-free
    measure of within-key structure — how much of a numeric column's variance
    is between-key rather than within-key — would distinguish `card_id` from a
-   decoy, and would still never touch the target. Untried, and it must get its
-   own pre-registration.
+   decoy, and would still never touch the target.
+
+   **Premise-check (2026-08-15), free — it holds** (`experiments/within_key_
+   structure_premise.py`, no fits, no holdout). The statistic is the max over
+   numeric columns of the one-way ICC (between-key variance ÷ total variance)
+   under each candidate key. The decoys are the correct null: `dkey_i` has
+   `card_id`'s exact 3000-level Zipf shape and is pure noise, so its ICC is the
+   sampling floor at that cardinality. Over 8 seeds:
+
+   | key | levels | max ICC (target-free) |
+   |---|---:|---:|
+   | `card_id` (real) | 3000 | **0.6814 ± 0.0118** (from TransactionAmt) |
+   | `dkey_0/1/2` (decoys) | 3000 | ~0.0260 ± 0.0001 |
+   | `addr_id` (real) | 66 | 0.0007 |
+
+   `card_id` sits ~4600 decoy-sd above the matched-cardinality null. So the
+   statistic separates the real key from exactly the same-shape decoys that
+   *defeated* the plain cardinality prior — the discriminator item 8 lacked —
+   and it reads `TransactionAmt`, never the target.
+
+   **The same check states the limit, so it is not discovered later.** `addr_id`
+   reads as null. It is a real signal-bearing key (the velocity term
+   `count_by(combine(card_id, addr_id))`), but its signal lives in event
+   co-occurrence, not the level of a numeric column, so an ICC-over-numerics
+   prior finds *amount* keys and misses *velocity* keys. The successor would
+   concentrate budget correctly against cardinality-matched decoys and still be
+   blind to a whole class of key.
+
+   This green-lights a pre-registration, it does not substitute for one: the
+   check shows the statistic ranks the key, not that a prior built on it lifts
+   end-to-end recall or cuts the between-seed sd (item 8's actual, unmet
+   endpoint). A dilution failure of item 8's kind is *addressed* here — the
+   decoys have low ICC, so budget is not handed to them — but that must be
+   shown on fits, not asserted from a ranking. Untried on fits, and it must get
+   its own pre-registration.
 9. **[review] DSL gaps.** ~~No rolling windows~~ **— built and measured;
    UNRESOLVED, and they stay out of the default op set.** Five bounded-lookback
    ops exist in `afd/dsl.py` and are withheld by `exclude_ops=WINDOW_OPS` in the
