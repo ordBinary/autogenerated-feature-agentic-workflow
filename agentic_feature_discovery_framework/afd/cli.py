@@ -140,6 +140,18 @@ def build_parser() -> argparse.ArgumentParser:
             "4200 frauds, so recall is capped near 0.29."
         ),
     )
+    p.add_argument(
+        "--no-holdout",
+        action="store_true",
+        help=(
+            "Skip holdout scoring. Use for a FEASIBILITY run on a dataset with "
+            "no pre-registered study yet: it reports the measured noise band, "
+            "the wall-clock and how many candidates clear the gate, without "
+            "ever revealing a holdout delta. Seeing that delta would let a "
+            "later study's sample and budget be tuned to flatter it -- the "
+            "outer-loop selection PROTOCOL.md forbids. See LoopConfig."
+        ),
+    )
     p.add_argument("--quiet", action="store_true")
     return p
 
@@ -242,7 +254,10 @@ def main(argv: list[str] | None = None) -> int:
             max_seconds=args.minutes * 60,
             patience_iterations=args.patience,
         ),
-        config=LoopConfig(proposals_per_iteration=args.proposals),
+        config=LoopConfig(
+            proposals_per_iteration=args.proposals,
+            score_holdout=not args.no_holdout,
+        ),
         seed=args.seed,
     )
 

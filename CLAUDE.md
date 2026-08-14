@@ -348,6 +348,20 @@ sample for the temporal folds to have enough distinct time values. See
 DESIGN.md "PaySim". A third fraud dataset (Sparkov) would still add value, but
 the single-dataset threat is now lifted.
 
+**Done 2026-08-15: PaySim feasibility, no holdout spent — a discovery study is
+premature.** `--no-holdout` was added (suppresses final scoring; reports the
+band, wall-clock and gate throughput) so a dataset can be probed without seeing
+a holdout delta that a later study could be tuned to flatter. On PaySim at 1.06M
+rows the band is **0.00385** (tighter than IEEE's ~0.005, so resolution is fine)
+and a run costs ~18.5 min, but **0 of 72 causal proposals cleared the gate**:
+the best reachable feature is +0.00216, 56% of the band. The signal is real
+(21/26 evaluated features positive) but too weak, because the mule aggregation on
+`nameDest` is starved at the 50k screen and the balance-error arithmetic is
+redundant with the raw balances in `paysim-core`. The fix is a study-design
+change (screen the aggregations on more rows, or a base set without the raw
+balances), argued in a pre-registration — not a knob turned until PaySim
+accepts. See DESIGN.md "PaySim feasibility check".
+
 ## Working style the owner has asked for
 
 - Write in ASD-STE100 Simplified Technical English: short sentences, active

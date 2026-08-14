@@ -71,12 +71,16 @@ class LoopConfig:
     # Score the holdout at the end of the run. True for every CLI run -- the
     # holdout number is the point of a run.
     #
-    # Set False ONLY when something downstream will score the same holdout
-    # rows itself, and set it there rather than reading twice. A baseline
-    # comparison (DESIGN.md item 11) scores several arms on one holdout via
-    # `take_holdout_for`; letting the discovery run also score it would read
+    # Set False in two cases. First, when something downstream will score the
+    # same holdout rows itself, and set it there rather than reading twice: a
+    # baseline comparison (DESIGN.md item 11) scores several arms on one holdout
+    # via `take_holdout_for`; letting the discovery run also score it would read
     # the same rows twice per seed, which is invariant 1 broken across two
-    # objects instead of within one.
+    # objects instead of within one. Second, a FEASIBILITY run on a dataset with
+    # no pre-registered study yet: it reads the noise band, the wall-clock and
+    # the gate throughput to decide whether a study is affordable, and must not
+    # see a holdout delta -- seeing one would let the study's sample and budget
+    # be chosen to flatter it, the outer-loop selection PROTOCOL.md forbids.
     score_holdout: bool = True
 
 

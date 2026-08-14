@@ -1339,6 +1339,48 @@ difficulty (the same wide-noise-band-under-imbalance issue seen on IEEE-60k),
 and it needs its own pre-registered study, not a headline lifted from a smoke
 run.
 
+### PaySim feasibility check (2026-08-15) — no holdout spent
+
+Before pre-registering a discovery study, one no-holdout run at the intended
+scale, to see whether such a study could resolve anything. `--no-holdout`
+(added for this; suppresses the final scoring and reports the noise band, the
+wall-clock and the gate throughput) at 1.06M rows, `--ops causal --purge-seconds
+3600 --base-cols paysim-core`, 6 iterations × 40 evaluations. Three readings:
+
+1. **Resolution is not the blocker.** The measured noise band is **0.00385**
+   (95% bootstrap 0.00142–0.00570) — *tighter* than IEEE's deployable effect
+   (~0.005), not the hopelessly wide band that imbalance was feared to produce.
+   The folds carry 63/157/111 frauds and that is enough.
+
+2. **Cost is affordable.** One run is **~18.5 min** — 12 min of it noise
+   calibration on 1.06M rows, 6.5 min for the loop. Five seeds ≈ 1.5 hours, an
+   evening job, not overnight. RAM peaked at 1.2 GB under a 5 GB cap.
+
+3. **But the study is premature: nothing clears the gate, and the reason is
+   reachability, not resolution.** 72 proposals, 26 reached the harness, **0
+   accepted**. 21 of the 26 had a *positive, consistent* marginal gain — the
+   signal is real — but the **best was +0.00216, 56% of the band**, on
+   `abs(div(newbalanceDest, oldbalanceOrg))` (a balance ratio). The strongest
+   aggregations were the predicted mule signal — `cmax_by(newbalanceOrig,
+   nameDest)`, `delta_prev_by(oldbalanceOrg, nameDest)` — positive but weak,
+   because the 50k screening slice (item 5) has sparse `nameDest` repetition, so
+   the destination key is starved where candidates are *selected*. And the
+   balance-error arithmetic is redundant: the raw balances are already in
+   `paysim-core`, so the tree captures most of the signal and only the ratio's
+   nonlinearity adds the sliver measured.
+
+**Verdict: a discovery study run today would honestly accept ~0 and report a
+near-null holdout — a true but boring negative, learned here at the cost of no
+holdout.** The lever is *not* more rows (the band is already fine); it is a
+design change to what the planner reaches — screening the `nameDest`
+aggregations on more than 50k rows so the mule signal is not starved at proposal
+time, or a base set that does not already contain the raw balances so
+balance-error features have lift to add. Both are study-design choices to be
+argued in a pre-registration, **not** knobs to turn until the gate passes —
+picking the base set that makes PaySim accept is the outer-loop selection this
+framework exists to prevent. So the study stays un-pre-registered until that
+design is decided, and this check is recorded as the reason.
+
 ## Item 12's three fixes: two are dead on arithmetic, and no run was needed
 
 `experiments/gate_metric_premises.py`. **No model fits.** This is an audit, not
