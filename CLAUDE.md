@@ -241,6 +241,21 @@ not just observation — future sampler changes can be costed from a free
 proposal-level measurement before spending any runs. And the oracle variance is
 now measured at n = 26 rather than n = 5.
 
+**Done 2026-08-15: item 8 successor (within-key-structure prior) — built,
+free-costed, KILLED, no fits spent.** The successor ranks keys by shape plus a
+target-free within-key structure statistic (null-adjusted ICC — raw ICC is
+cardinality-confounded and was corrected mid-build, see DESIGN.md). It is in the
+planner as `key_structure` + `structure_beta=4.0`, off by default, control path
+bit-for-bit unchanged, 4 new tests. The free proposal-level costing (the same
+predictor that costed item 8) at β=4.0: the prior **concentrates budget on
+`card_id`** (mentions 7.28→13.44) and **cuts decoys** (20.38→12.00) — the
+discrimination item 8 lacked — but **raises** the between-seed sd (4.23→6.00),
+predicted holdout sd ratio **1.356** against the ≤0.67 bar. A multiplicative
+reweight lifts mean and variance together, so it fails item 8's sd endpoint.
+Free kill, decided by the written-first bar, second free-costing win this session
+after item 11 IEEE. Cost of the additive form measured: near-unique share worse
+than cardinality-only (0.146 vs 0.093). No successor named.
+
 **Done 2026-08-07: items 5, 6 and 7 — and all three had a false premise.** The
 pattern is worth knowing before you pick up the next item, because it recurred
 three times in one session:

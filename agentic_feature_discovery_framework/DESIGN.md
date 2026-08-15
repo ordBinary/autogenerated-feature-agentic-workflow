@@ -1928,9 +1928,48 @@ independent review agent.
    This green-lights a pre-registration, it does not substitute for one: the
    check shows the adjusted statistic ranks the key, not that a prior built on it
    lifts end-to-end recall or cuts the between-seed sd (item 8's actual, unmet
-   endpoint). The weighting must be additive, `weight × (1 + β·ICC_adj)` with β
+   endpoint). The weighting is additive, `weight × (1 + β·ICC_adj)` with β
    fixed in advance, so a real key with ~zero adjusted structure (`addr_id`) is
-   not zeroed. Untried on fits, and it must get its own pre-registration.
+   not zeroed.
+
+   **Free costing (2026-08-15), β = 4.0 fixed in advance — FREE KILL, no fits
+   spent** (`experiments/within_key_structure_costing.py`). The same cheap
+   predictor item 8 used: `predicted_sd_ratio = sqrt(0.83·mention_sd_ratio² +
+   0.17)` from the r = 0.91 delta↔mention link, bar ≤ 0.67, decided before the
+   number was read. 120 seeds × 30 proposals, oracle + 3 decoys:
+
+   | arm | card_id mentions | decoy mentions | near-unique share |
+   |---|---:|---:|---:|
+   | control (no prior) | 7.28 ± 4.23 | 20.38 | 0.199 |
+   | card (cardinality) | 4.72 ± 2.83 | 13.67 | 0.093 |
+   | **struct** | **13.44 ± 6.00** | **12.00** | 0.146 |
+
+   The prior does what the premise promised on the axis the premise named: it
+   **concentrates budget on `card_id`** (mentions 7.28 → 13.44) and **cuts the
+   decoys** (20.38 → 12.00) — the discrimination item 8's cardinality prior never
+   had (that arm *lowers* `card_id` to 4.72 and cannot separate it from decoys).
+
+   But it **fails item 8's endpoint**, which is between-seed sd *reduction*: the
+   sd of `card_id` mentions rises 4.23 → 6.00, `mention_sd_ratio` 1.418, so
+   **predicted holdout sd ratio 1.356 — it would widen the spread, not cut it.**
+   The mechanism is general and worth carrying forward: a multiplicative
+   reweight lifts the mean and the variance together, so *any* prior of this
+   shape is a poor bet for a variance endpoint, ICC or not. (The `card` arm here
+   predicts 0.736 — consistent with item 8's 0.801, not the same measurement:
+   different seed count and different mention counts.)
+
+   Two honest costs, both measured not asserted. The additive form I chose to
+   protect `addr_id` has a price: near-unique share is **worse** under struct
+   (0.146) than under cardinality-only (0.093), because a high-ICC key wins back
+   weight `key_prior_weight` had correctly discounted. And item 8's sd endpoint
+   was itself chosen to unblock item 10 — which is now resolved independently
+   (the matched-k run above), so a *mean-recall* endpoint is a different, open
+   question. It is **not** predicted favorable here: the same table shows the
+   near-unique regression, which a mean endpoint would pay for. No successor is
+   named: cap-the-boost, rank weighting and β sweeps were all visible only after
+   this result, and proposing from a residual is the pattern this file warns
+   against. Recorded as a kill; the code stays (off by default), the fits are
+   unspent.
 9. **[review] DSL gaps.** ~~No rolling windows~~ **— built and measured;
    UNRESOLVED, and they stay out of the default op set.** Five bounded-lookback
    ops exist in `afd/dsl.py` and are withheld by `exclude_ops=WINDOW_OPS` in the
