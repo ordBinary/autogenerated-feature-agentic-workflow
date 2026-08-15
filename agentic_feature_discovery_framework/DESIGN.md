@@ -1886,6 +1886,15 @@ independent review agent.
 
     `n_folds` stays at 3 in the meantime. That is the incumbent, and no
     measurement has displaced it.
+
+    **CLOSED 2026-08-16 (owner decision): 3 folds stands, item not reopened.**
+    The tradeoff is fully measured — +12% oracle recall at 6 folds, bought with a
+    heavier-tailed null and a false-accept rate rising 0.0448 → 0.0580 (item 18).
+    Neither valid route to run item 19 is worth a fold-count tweak: owner sign-off
+    to *spend* recall was declined, and inventing the "expected true minus junk
+    accepts" endpoint just to reopen a settled tradeoff is effort chasing a knob
+    whose incumbent already wins on the false-accept axis. The question is not
+    live; `n_folds = 3` is the decision.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes were named here. **Two are now dead on
@@ -1903,9 +1912,11 @@ independent review agent.
       capacity *deltas* correlate at only rho = 0.20 (not the high value nesting
       suggested), so averaging cuts the per-fold sd 32% — but it lifts signal snr
       +22% and near-null +15%, a net separation gain of ~6%. Not inert, but small
-      against a band wider than the effect. Whether 6% suffices needs a
-      pre-registered band measurement on null fits, bar written first; not run
-      here.
+      against a band wider than the effect. The "band measurement on null fits
+      would settle it" plan **named the wrong quantity** and is retracted in Part
+      3: under `mean_plus_3sd` false-accept is scale-free, so a 32% sd cut cannot
+      move it; the endpoint would have to be power at matched false-accept, a
+      different design with a signal arm.
 
     Do not tune the capacity until one of these passes the oracle — picking the
     k that makes the gate look good is the outer-loop version of the selection
@@ -1917,6 +1928,14 @@ independent review agent.
     within a fit. Both were thought of *after* seeing which candidates the
     arithmetic killed, so a successor testing them is a new proposal needing
     its own pre-registration, not a continuation of this item.
+
+    **CLOSED 2026-08-16 (owner decision): AUC stays the gate; item not reopened.**
+    Three fixes are exhausted — two dead on arithmetic, the third a real but ~6%
+    effect that changes no decision (AUC already gates well and is simpler), and
+    whose only clean test needs a fresh endpoint and a signal arm. The precision
+    metric is too noisy to gate, full stop. **The question underneath it survives
+    the closure — does AUC credit ranking no one acts on? — but this metric
+    cannot answer it, so it stays open as a question, not as this item.**
 8. ~~**Control-arm coverage.** A cardinality-aware prior over group keys.~~
    **Done and unresolved.** Built, pre-registered and run at 26 seeds per arm.
    sd ratio 0.829 against a bar of 0.67 (p = 0.18) — not a pass, and the
