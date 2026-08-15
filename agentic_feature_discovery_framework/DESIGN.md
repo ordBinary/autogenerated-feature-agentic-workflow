@@ -1513,10 +1513,28 @@ and **+15%** on the 3202 rejected (near-null) ones — so the net separation
 improves only **~6%** (signal-to-null snr ratio 1.63 → 1.74). The effect is
 real, not inert, but small: item 12's standing verdict is that the precision band
 is *wider than the effect it judges*, and a 6% separation gain is unlikely to
-close a multiplicative gap. Whether 6% is enough is exactly what a pre-registered
-band measurement on null fits would settle — with the bar written first. **Not
-run here:** it costs fits and belongs to a fresh session, and this reading was a
-free audit, not a pre-registration.
+close a multiplicative gap.
+
+**The "band measurement would settle it" sentence that stood here was naming the
+wrong measurement, and the correction is the result of this pass (2026-08-16).**
+Two facts kill that plan before it spends a fit. First, the off-disk route that
+made the audit free does **not** extend to the null band: item 18's stored null
+pool (`fold_false_accept_check.json`) kept only the scalar AUC `delta_mean` per
+null, not precision@k per fold, so a null band for the averaged metric needs a
+fresh pool of fits. Second, and decisive: under the `mean_plus_3sd` estimator the
+false-accept rate is **scale-free** — it is set by the shape of the null
+distribution, not its width (item 18's own finding, DESIGN Part 3). Averaging's
+whole effect is a 32% cut in per-fold *sd*, i.e. scale, so it **cannot show up as
+a lower false-accept rate at all**. A band-measurement pre-registration written
+against false-accept would fix a bar for a quantity the change cannot move — the
+same wrong-quantity error items 5, 6, 16 and item 12's own first two fixes made.
+
+What averaging actually buys is **power at a matched false-accept rate** (the +6%
+separation), and measuring that needs a *signal arm* beside the null arm, matched
+on a rate defined in advance. So item 12's standing verdict is unchanged, and its
+successor needs that different endpoint specified before any fit — not the null
+band this text used to name. **Not run, and deliberately: the fits would answer
+the wrong question.**
 
 So item 12 does **not** close three-for-three. Two fixes are refuted on
 arithmetic; the third survives the free audit as a small effect of unresolved
