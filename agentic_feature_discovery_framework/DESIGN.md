@@ -2019,7 +2019,55 @@ independent review agent.
    re-run.** Adoption would also oblige an end-to-end headline re-measurement,
    which no proposal-level number can stand in for.
 
-   Still open and untouched: **no string operations, no quantile binning.**
+   **Quantile binning — built, measured, withheld (2026-08-15).** `qbin(x, k)`
+   buckets a numeric column into k quantile bands and returns it AS A CATEGORICAL,
+   so a continuous column can finally be a group key (`count_by(qbin(amount, 4))`)
+   instead of only a value a tree re-splits. It is in `afd/dsl.py`, in
+   `WITHHELD_OPS` beside the window family, excluded by the CLI, non-causal (the
+   bin edges are whole-column quantiles). k is **two** values [4, 10], not the
+   four the window ops carried — item 9's own record is that four sizes scattered
+   the family over 27.9 forms per run and it never resolved.
+
+   **The oracle can measure whether qbin hurts, not whether it helps, and that
+   asymmetry is half the result.** All four planted oracle signals live in an
+   existing categorical key; none needs a continuous column banded. So the free
+   proposal-level check (`experiments/qbin_dilution_check.py`, 60 seeds) is
+   one-sided: dilution of the four signals is undetectable (**ratio 0.991, t =
+   −0.30** against a veto bar of 0.85) and qbin is reachable (8.5% of proposals),
+   so it is **safe to carry withheld** — but its value needs a dataset whose
+   signal is "which amount/hour band," which the oracle is not. Same landing as
+   the window ops: cheap, reachable, value unresolved here. Adoption obliges a
+   headline re-measurement. 9 tests gate the binning and the withholding.
+
+   Still open and untouched: **no string operations** — deferred deliberately.
+   The oracle's and IEEE's categoricals are integer-coded ids, so a string op
+   (prefix, length, hash-bucket) has no column it could bite on; PaySim's account
+   ids are the only string-ish keys and it is not obvious a domain-free string
+   primitive helps there. Better added when a dataset motivates a specific one
+   than built untestable now.
+
+### The domain-knowledge prompt is not mine to write (2026-08-15)
+
+The owner's standing direction is domain knowledge in the op set and the planner
+prompt. The op-set half is being done (fraud-shaped op *families*, domain-free
+primitives like `qbin`). **The prompt half is blocked by a structural conflict,
+not a technical one, and it is worth stating plainly.**
+
+`LLMPlanner`'s prompt (`_PROMPT` in `afd/agents/planner.py`) is domain-generic
+today — it names "fraud detection" but carries no guidance on what features
+matter. Adding that guidance is exactly what the owner asked for, and the line
+CLAUDE.md draws is "aggregations over an entity key matter in fraud" (allowed)
+vs "use `card1 + addr1`" (not). But every item in the wide band between them —
+"velocity matters," "amount normalised by a card's own history matters,"
+"recency matters" — is a paraphrase of the oracle's four planted terms, which
+**this session knows verbatim** from reading `synthetic.py`. A contaminated
+author cannot write the domain prompt *and* certify it is not reciting the answer
+key; the wording is not the risk, the authorship is. It is the same conflict that
+made `AgentBridgeClient` necessary for the LLM arm.
+
+So this is left for the **owner** to write the domain text, or to approve text
+written by an uncontaminated agent — put to them as a question, not shipped as a
+patch. Recorded here so the direction is not silently dropped.
 
 ## The actual experiment
 

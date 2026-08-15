@@ -40,6 +40,11 @@ _CONST_CHOICES: dict[str, list[float]] = {
     # dataset will resolve.
     **{op: [3, 5, 10, 25] for op in
        ("wmean_by", "wstd_by", "wmax_by", "wratio_to_mean_by", "wspan_by")},
+    # Quantile-bin counts. Deliberately TWO, not four: the window family's four
+    # sizes scattered it over 27.9 forms per run and never resolved (DESIGN.md
+    # item 9). Quartiles and deciles span coarse-to-fine bands; separating k=10
+    # from k=12 is the same budget waste.
+    "qbin": [4, 10],
 }
 _DEFAULT_CONSTS = [0, 1, 10]
 

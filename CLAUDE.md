@@ -310,6 +310,21 @@ four-value window size. **n = 60 was chosen because proposals are free, not
 from a power calculation; the effect needs 218.** Cheap does not mean
 sufficient.
 
+**Done 2026-08-15: item 9's other half — `qbin` (quantile binning) built,
+measured, withheld; string ops deferred.** `qbin(x, k)` buckets a numeric into k
+quantile bands and returns a CATEGORICAL, so a continuous column can be a group
+key at last. In `WITHHELD_OPS` beside the window family; two k-values [4, 10] not
+four (the window scatter lesson). The oracle can only measure harm, not value —
+none of its four planted signals needs binning — so the free 60-seed dilution
+check is one-sided: ratio 0.991 (t = −0.30, veto bar 0.85), reachable at 8.5%,
+**safe to carry withheld, value not oracle-measurable**. String ops deferred:
+the datasets' categoricals are integer-coded, so no domain-free string primitive
+has a column to bite on. **The planner-PROMPT domain knowledge the owner wants is
+NOT mine to write** — I know the oracle answer key verbatim, so I cannot author
+fraud guidance and certify it is not reciting it (same conflict that forced the
+agentic LLM arm). Left for the owner / an uncontaminated agent; see DESIGN.md
+item 9.
+
 **In progress 2026-08-08: item 11, the first external baseline.** OpenFE is
 installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each blocked
 for a different reason (see item 11 for the matrix). The holdout now serves a

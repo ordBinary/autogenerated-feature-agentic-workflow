@@ -291,6 +291,58 @@ WINDOW_OPS = frozenset(
     {"wmean_by", "wstd_by", "wmax_by", "wratio_to_mean_by", "wspan_by"}
 )
 
+# -- binning (withheld) ------------------------------------------------------
+#
+# The one op family the roadmap listed as "open and untouched" (DESIGN.md item
+# 9). It closes a real gap: a continuous column cannot be a group key today, so
+# a signal that lives in "which amount band" or "which hour band" is unreachable
+# except as a raw numeric a tree must re-split every time. `qbin` buckets a
+# numeric into k quantile bins and returns it AS A CATEGORICAL, so it composes
+# with `combine`, `count_by`, `cmean_by` and the rest -- a band becomes a key.
+#
+# Domain-free on purpose: quantile binning is a primitive, not a fraud hint, so
+# it carries none of the contamination risk that blocks putting domain knowledge
+# in the planner prompt (see DESIGN.md item 9, "the prompt is not mine to
+# write"). It is WITHHELD from the default op set exactly like WINDOW_OPS, and
+# adopting it obliges a headline re-measurement.
+#
+# NON-CAUSAL: the bin edges are the whole column's quantiles, so a row's bucket
+# depends on the full distribution, not only on earlier rows. That is fine for a
+# static transform but it is not deployable as-is, so `--ops causal` excludes it.
+# k is TWO values, not the four the window ops carry: item 9 measured that the
+# window family scattered over 27.9 forms per run because each op multiplied by
+# four window sizes, and never resolved. Two bands -- coarse quartiles and finer
+# deciles -- cover the useful range without paying that dilution again.
+
+
+def _qbin(x: pl.Expr, k) -> pl.Expr:
+    k = int(k)
+    # Rank-based rather than qcut: qcut raises on duplicate quantile edges (a
+    # column with a common value spanning a bin boundary), which real amount and
+    # count columns have constantly. Rank spreads ties deterministically, so
+    # every k is buildable. Bucket 0..k-1; nulls keep their own label, as
+    # `combine` does, rather than collapsing into bucket 0.
+    r = x.rank("ordinal")  # 1..n over non-null rows
+    bucket = (((r - 1) * k) / pl.len()).floor().cast(pl.Int32)
+    return (
+        pl.when(x.is_null())
+        .then(pl.lit("\x00"))
+        .otherwise(bucket.cast(pl.Utf8))
+    )
+
+
+_reg(Op("qbin", (NUM, CONST), CAT, _qbin, cost=4, causal=False,
+        doc="Quantile-bucket a numeric column into k bands, as a group key. "
+            "Turns 'which amount/hour band' into something aggregatable."))
+
+BINNING_OPS = frozenset({"qbin"})
+
+# Everything withheld from the default op set. The CLI and every control-arm
+# experiment exclude this, so a headline run's behaviour is unchanged until a
+# measured decision adopts a family. Adding a family here is the one edit that
+# keeps a new op registered-but-inert.
+WITHHELD_OPS = WINDOW_OPS | BINNING_OPS
+
 # -- datetime ---------------------------------------------------------------
 # IEEE-CIS TransactionDT is seconds from an arbitrary epoch, so these are
 # arithmetic rather than calendar operations.
