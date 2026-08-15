@@ -125,3 +125,79 @@ def test_unknown_noise_estimator_is_rejected_loudly():
 
     with _pytest.raises(ValueError, match="unknown noise_estimator"):
         HarnessConfig(noise_estimator="quantile_0.95")  # the old label, not a key
+
+
+# --- item 8 successor: null-adjusted within-key structure prior --------------
+
+
+def test_null_adjusted_icc_keeps_structure_and_demotes_cardinality_noise():
+    """The statistic the successor prior uses. A key that drives a numeric column
+    scores high; a random key of ANY cardinality, including a unique one, scores
+    ~0. Raw ICC would rate the unique key at 1.0 -- this is the fix for that."""
+    import numpy as np
+    from afd.agents.planner import _null_adjusted_icc
+
+    rng = np.random.default_rng(0)
+    n = 20_000
+    # structured: x is the key's per-level baseline times noise -> clusters by key
+    key = rng.integers(0, 500, size=n)
+    baseline = rng.lognormal(0.0, 1.0, size=500)
+    x_struct = baseline[key] * rng.lognormal(0.0, 0.3, size=n)
+    # random key of the same cardinality, and a unique key
+    rand_key = rng.integers(0, 500, size=n)
+    uniq_key = np.arange(n)
+
+    s_struct = _null_adjusted_icc(x_struct, key)
+    s_rand = _null_adjusted_icc(x_struct, rand_key)
+    s_uniq = _null_adjusted_icc(x_struct, uniq_key)
+
+    assert s_struct > 0.3, s_struct
+    assert s_rand < 0.02, s_rand
+    assert s_uniq < 0.02, s_uniq          # the case raw ICC gets wrong (raw=1.0)
+    assert s_struct > 10 * max(s_rand, s_uniq)
+
+
+def test_frame_key_structure_ranks_the_real_key_over_decoys():
+    """On the oracle with decoys, card_id (drives TransactionAmt) must outscore
+    same-cardinality decoy keys on the target-free structure statistic."""
+    from afd.agents.planner import frame_key_structure
+    from afd.data.synthetic import make_synthetic
+
+    frame, spec, _ = make_synthetic(n_rows=8000, seed=1, n_distractor_keys=3)
+    structure = frame_key_structure(frame, spec)
+    card = structure("card_id")
+    decoys = [structure(f"dkey_{i}") for i in range(3)]
+    assert card > 0.3, card
+    for d in decoys:
+        assert card > 10 * (d + 1e-6), (card, d)
+
+
+def test_structure_is_target_free():
+    """Permuting the target must not change any structure score (invariant 4)."""
+    import numpy as np
+    import polars as pl
+    from afd.agents.planner import frame_key_structure
+    from afd.data.synthetic import make_synthetic
+
+    frame, spec, _ = make_synthetic(n_rows=6000, seed=2, n_distractor_keys=1)
+    before = frame_key_structure(frame, spec)("card_id")
+    perm = np.random.default_rng(3).permutation(frame.height)
+    shuffled = frame.with_columns(pl.Series(spec.target, frame[spec.target].to_numpy()[perm]))
+    after = frame_key_structure(shuffled, spec)("card_id")
+    assert before == after
+
+
+def test_structure_prior_off_matches_cardinality_only_sampling():
+    """key_structure=None must take the exact cardinality-prior code path, so
+    item 8's committed arms still reproduce (the reproducibility invariant)."""
+    from afd.agents.planner import TemplatePlanner, frame_key_cardinality
+    from afd.contracts import RunState
+    from afd.data.synthetic import make_synthetic
+
+    frame, spec, _ = make_synthetic(n_rows=6000, seed=4, n_distractor_keys=2)
+    card = frame_key_cardinality(frame, spec)
+    a = TemplatePlanner(seed=7, key_cardinality=card)
+    b = TemplatePlanner(seed=7, key_cardinality=card, key_structure=None)
+    pa = [c.expr for c in a.propose(spec, RunState(), n=15)]
+    pb = [c.expr for c in b.propose(spec, RunState(), n=15)]
+    assert pa == pb

@@ -133,6 +133,72 @@ def frame_key_cardinality(frame, spec: DatasetSpec) -> Callable[[str], int]:
     return cardinality
 
 
+def _null_adjusted_icc(x, g) -> float:
+    """Max one-way ICC of x under grouping g, minus its sampling floor.
+
+    A random grouping into k levels over n rows carries E[ICC] = (k-1)/(n-1) by
+    sampling alone, so RAW ICC rises with cardinality and a unique key floors at
+    1.0 -- which would re-create the near-unique-key waste `key_prior_weight`
+    was written to suppress (DESIGN.md item 8, and the same error its first
+    version made). The null-adjusted form (icc - null)/(1 - null) subtracts that
+    floor: real structure stays high, noise at any cardinality sits near 0.
+    Target-free: g and x are group keys and feature columns, never the target.
+    """
+    import numpy as np
+
+    x = np.asarray(x, dtype=np.float64)
+    grand = x.mean()
+    total_ss = float(((x - grand) ** 2).sum())
+    if total_ss == 0.0:
+        return 0.0
+    order = np.argsort(g, kind="stable")
+    gs, xs = np.asarray(g)[order], x[order]
+    _, starts = np.unique(gs, return_index=True)
+    sums = np.add.reduceat(xs, starts)
+    counts = np.diff(np.append(starts, len(xs)))
+    means = sums / counts
+    raw = float((counts * (means - grand) ** 2).sum()) / total_ss
+    k, n = len(starts), len(xs)
+    null = (k - 1) / (n - 1) if n > 1 else 0.0
+    return (raw - null) / (1 - null) if null < 1 else 0.0
+
+
+def frame_key_structure(frame, spec: DatasetSpec) -> Callable[[str], float]:
+    """Null-adjusted within-key structure of a group-key expression, memoised.
+
+    The item-8 successor statistic (DESIGN.md): max over numeric columns of the
+    null-adjusted ICC under the key. It distinguishes a key whose signal lives in
+    a numeric level (`card_id` drives TransactionAmt) from a cardinality-matched
+    decoy or a near-unique key -- the discrimination the cardinality prior alone
+    could not make. Blind to keys whose signal is event co-occurrence rather than
+    a numeric level (`addr_id`); that limit is stated in DESIGN.md and is why the
+    weighting is additive, not multiplicative.
+
+    Counted on the full run frame, never a subsample (item 5). Target-free: the
+    target column is excluded, so permuting it changes nothing (invariant 4).
+    """
+    columns = set(frame.columns)
+    numeric = [c for c in spec.numeric()
+               if c not in (spec.time_col, spec.target)]
+    col_arrays = {c: frame[c].to_numpy() for c in numeric}
+    cache: dict[str, float] = {}
+
+    def structure(expr: str) -> float:
+        if expr not in cache:
+            try:
+                compiled = compile_expr(expr, columns, spec.time_col)
+                g = frame.select(compiled.alias("__k"))["__k"].to_numpy()
+                cache[expr] = max(
+                    (_null_adjusted_icc(col_arrays[c], g) for c in numeric),
+                    default=0.0,
+                )
+            except Exception:
+                cache[expr] = 0.0
+        return cache[expr]
+
+    return structure
+
+
 class Planner(Protocol):
     """What the orchestrator requires of any planner."""
 
@@ -183,6 +249,18 @@ class TemplatePlanner:
     # prior existed and consumes the rng in the same order, so every oracle
     # number measured so far stays reproducible as the control.
     key_cardinality: Callable[[str], int] | None = None
+
+    # Within-key-structure prior (DESIGN.md item 8 successor). An ADDITIVE boost
+    # on the cardinality weight: weight *= (1 + structure_beta * icc_adj). Only
+    # active when BOTH this and key_cardinality are set -- the successor is
+    # "shape PLUS structure", not structure alone. Additive, not multiplicative,
+    # so a real key with ~zero adjusted structure (a velocity key like addr_id)
+    # keeps its cardinality weight rather than being zeroed. beta is fixed here,
+    # not tuned: picking it to make a run look good is the selection this
+    # framework exists to prevent. When None the code path is the cardinality
+    # prior's exactly, so item 8's arms still reproduce.
+    key_structure: Callable[[str], float] | None = None
+    structure_beta: float = 4.0
 
     # Op names withheld from sampling. This exists so a control arm can be run
     # against a registry that has grown, without deleting the new ops from
@@ -339,7 +417,12 @@ class TemplatePlanner:
             if expr is None:
                 continue
             drawn.append(expr)
-            weights.append(key_prior_weight(self.key_cardinality(expr), spec.n_rows))
+            w = key_prior_weight(self.key_cardinality(expr), spec.n_rows)
+            if self.key_structure is not None:
+                # Additive boost: high adjusted structure lifts a key, ~zero
+                # leaves it at its cardinality weight (see the field comment).
+                w *= 1.0 + self.structure_beta * self.key_structure(expr)
+            weights.append(w)
         if not drawn:
             return None
         if sum(weights) <= 0:
