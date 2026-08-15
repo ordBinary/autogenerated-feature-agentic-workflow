@@ -325,6 +325,19 @@ fraud guidance and certify it is not reciting it (same conflict that forced the
 agentic LLM arm). Left for the owner / an uncontaminated agent; see DESIGN.md
 item 9.
 
+**Done 2026-08-16: domain-knowledge prompt — built + pre-registered via an
+uncontaminated agent, NOT run (owner starts it).** `LLMPlanner.domain_guidance`
+splices a domain block into the prompt; empty by default gives a BYTE-IDENTICAL
+prompt to item 10's arm (gated by `tests/test_domain_prompt.py`). The text
+(`experiments/domain_guidance_v1.txt`) was written by a cold sub-agent with 0 tool
+uses that never saw `synthetic.py` — general fraud principles, no dataset/column,
+placed verbatim; that provenance is the validity claim. `domain_arm.py` +
+`domain_arm_prereg.md`: generic vs domain, oracle, fresh seeds 300–311, paired
+`domain − generic`, losing condition |t|<2. **Reversal recorded: oracle-ONLY, not
+"real data" as I first said** — two bullets name PaySim's own mechanisms, so this
+text is disqualified from refereeing PaySim (and IEEE is out for training-data
+contamination). Owner reviews the pre-reg, then starts the 12-seed × 2-arm run.
+
 **In progress 2026-08-08: item 11, the first external baseline.** OpenFE is
 installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each blocked
 for a different reason (see item 11 for the matrix). The holdout now serves a

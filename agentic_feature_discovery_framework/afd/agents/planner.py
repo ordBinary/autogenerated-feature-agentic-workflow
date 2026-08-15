@@ -541,7 +541,7 @@ imports, no attribute access, no assignment. Available operations:
 {ops}
 
 Column names are used as bare identifiers. The time column is `{time_col}`.
-
+{domain}
 ## What has already been tried
 {memory}
 
@@ -574,6 +574,14 @@ class LLMPlanner:
     client: Callable[[str], str]
     name: str = "planner.llm.v1"
     task: str = "binary classification (fraud detection)"
+    # Optional domain-knowledge block spliced into the prompt (DESIGN.md item 9,
+    # "the domain-knowledge prompt is not mine to write"). Default empty, which
+    # renders a BYTE-IDENTICAL prompt to the pre-domain arm -- item 10's numbers
+    # are the empty-guidance control and must not move. When set, the text is
+    # placed VERBATIM: it must be authored by a source that never saw the oracle
+    # answer key (see experiments/domain_guidance_v1.txt for the provenance rule),
+    # and this planner does not edit or select from it.
+    domain_guidance: str = ""
 
     def propose(
         self,
@@ -582,11 +590,19 @@ class LLMPlanner:
         memory_digest: str = "",
         n: int = 10,
     ) -> list[FeatureCandidate]:
+        domain = (
+            ""
+            if not self.domain_guidance.strip()
+            else "\n## Domain guidance (transaction fraud)\n"
+                 "Prefer feature families of these kinds:\n"
+                 f"{self.domain_guidance.strip()}\n"
+        )
         prompt = _PROMPT.format(
             task=self.task,
             schema=spec.to_prompt_json(),
             ops=op_summary(),
             time_col=spec.time_col or "(none)",
+            domain=domain,
             memory=memory_digest or "(nothing yet -- this is the first iteration)",
             n=n,
             target=spec.target,

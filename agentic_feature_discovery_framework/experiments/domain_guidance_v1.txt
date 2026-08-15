@@ -1,0 +1,45 @@
+# PROVENANCE -- read before using this text.
+#
+# This is the domain-knowledge block for the LLM-domain planner arm (DESIGN.md
+# item 9). It exists because a contaminated author (this project's session, which
+# has read afd/data/synthetic.py and knows the oracle's four planted answers)
+# cannot write fraud guidance and certify it is not reciting the answer key.
+#
+# So it was written by a COLD sub-agent on 2026-08-16:
+#   - spawned fresh, inheriting none of this project's context;
+#   - instructed to use NO tools and read NO files, writing only from general
+#     public fraud-analytics knowledge; it made 0 tool uses (audited);
+#   - told not to name any dataset, column, or known solution;
+#   - its output is placed here VERBATIM. No line was edited, reordered, or
+#     dropped by the contaminated session.
+#
+# The validity claim rests on that provenance, not on the wording: a general
+# principle that happens to align with the oracle's planted signals (entity
+# aggregation) is domain knowledge WORKING, not recitation, because the author
+# provably never saw the answer.
+#
+# SCOPE LIMIT (added after review): two bullets below name mechanisms specific
+# enough to a real dataset that this text is DISQUALIFIED from refereeing PaySim
+# discovery -- "expected versus observed balances" is PaySim's balance-error
+# signal and the fan-in/fan-out bullet is its mule signal. This session has read
+# both this text and the PaySim feasibility finding, so it can no longer certify
+# a PaySim study using this text is blind. Use for the ORACLE arm only.
+#
+# Lines starting with '# ' are provenance and are stripped by the loader; the
+# verbatim guidance is everything below the blank line.
+
+- Aggregate transaction attributes over an entity key (account, card, device, or recipient) using group-by counts, means, and maxes, because fraud clusters within compromised or fraudulent entities and an entity's own history is the strongest baseline for what is normal.
+
+- Compare a single transaction to its entity's typical behavior with differences and ratios to a group mean or max, because fraud often shows up as a deviation from an entity's established pattern (an unusually large amount, an out-of-range value) rather than as any fixed absolute threshold.
+
+- Compute velocity features as counts or sums over an entity within a rolling time window, because a burst of activity in a short interval signals card testing, account takeover, or automated abuse that a single transaction viewed alone cannot reveal.
+
+- Measure recency with time-since-previous-event for the same entity, because very short gaps between transactions indicate scripted or rapid-fire fraud, and unusually long dormancy followed by activity flags a reactivated or taken-over account.
+
+- Engineer amount-pattern features such as ratios between the current amount and rolling entity averages, or flags for round or repeated amounts, because fraudulent transfers frequently probe with small test amounts, repeat identical values, or spike far above an entity's norm.
+
+- Count distinct linked entities per key over a window (for example, how many cards touch one device, or how many recipients one sender pays), because fan-out and fan-in structure exposes shared fraud infrastructure and money-mule patterns that single-entity features miss.
+
+- Derive cross-entity consistency checks as differences between values that should normally agree (such as expected versus observed balances, or geographic or identity fields that should match across a relationship), because fraud frequently breaks an invariant that legitimate transactions preserve.
+
+- Build features on the mismatch between a transaction's context and the entity's established norms, such as deviation of time-of-day, location, or channel from the entity's rolling history, because fraud often occurs at times, places, or through channels the genuine owner rarely uses.

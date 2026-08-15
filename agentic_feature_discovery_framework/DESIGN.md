@@ -2106,6 +2106,36 @@ So this is left for the **owner** to write the domain text, or to approve text
 written by an uncontaminated agent — put to them as a question, not shipped as a
 patch. Recorded here so the direction is not silently dropped.
 
+**Owner decision 2026-08-16: approved the uncontaminated-agent route; built and
+pre-registered, NOT run.** The pieces now exist:
+
+- **Plumbing.** `LLMPlanner.domain_guidance` splices a domain block into the
+  prompt. Empty by default → a **byte-identical** prompt to item 10's arm, gated
+  by `tests/test_domain_prompt.py` so item 10's numbers stay a valid control. The
+  text is placed verbatim; the planner never edits or selects from it.
+- **The text, authored uncontaminated.** `experiments/domain_guidance_v1.txt`,
+  written by a cold sub-agent that made **0 tool uses** and never saw
+  `synthetic.py` — provenance in the file header. General fraud principles
+  (entity aggregation, velocity, recency, amount patterns), no dataset, no column,
+  no recipe. A principle that aligns with a planted oracle signal is domain
+  knowledge working, not recitation, *because the author never saw the answer*.
+- **Pre-registration + runner.** `experiments/domain_arm_prereg.md` and
+  `domain_arm.py`: `generic` vs `domain` at item 10's budget, fresh seeds 300–311,
+  one holdout per seed, endpoint paired `domain − generic`, losing condition
+  |t| < 2. Owner starts the run — the pre-reg reviewed before the fits, which item
+  10's own was not.
+
+**A reversal, stated because it was told to the owner the other way.** The plan
+was "measure on real data, not the oracle." It is now **oracle-only.** On review
+two bullets of the authored text name PaySim's own mechanisms ("expected versus
+observed balances" is its balance-error signal; fan-in/fan-out is its mule
+signal). This session has read both the text and the PaySim feasibility finding,
+so it can no longer certify a PaySim study using this text is blind to PaySim's
+answer — the text is **disqualified from refereeing PaySim.** IEEE is out too
+(public solutions in training data). The oracle, which the text's author never
+saw, is the one clean venue. The cold-author guarantee protects the oracle
+measurement; it does not survive a referee who has read both text and answer.
+
 ## The actual experiment
 
 10. **Run the LLM arm** against the control arm at equal evaluation budget.
