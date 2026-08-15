@@ -1888,39 +1888,49 @@ independent review agent.
    is between-key rather than within-key — would distinguish `card_id` from a
    decoy, and would still never touch the target.
 
-   **Premise-check (2026-08-15), free — it holds** (`experiments/within_key_
-   structure_premise.py`, no fits, no holdout). The statistic is the max over
-   numeric columns of the one-way ICC (between-key variance ÷ total variance)
-   under each candidate key. The decoys are the correct null: `dkey_i` has
-   `card_id`'s exact 3000-level Zipf shape and is pure noise, so its ICC is the
-   sampling floor at that cardinality. Over 8 seeds:
+   **Premise-check (2026-08-15), free** (`experiments/within_key_structure_
+   premise.py`, no fits, no holdout). The statistic is the max over numeric
+   columns of the one-way ICC (between-key variance ÷ total variance) under each
+   candidate key. **The raw ICC is the WRONG statistic, and its failure is the
+   same one `key_prior_weight`'s first version made** — it is confounded with
+   cardinality. A random grouping into `k` levels over `n` rows carries
+   E[ICC] = (k−1)/(n−1) by sampling alone, so raw ICC rises with cardinality for
+   pure-noise keys and a unique key floors at 1.0. Measured over 8 seeds:
 
-   | key | levels | max ICC (target-free) |
-   |---|---:|---:|
-   | `card_id` (real) | 3000 | **0.6814 ± 0.0118** (from TransactionAmt) |
-   | `dkey_0/1/2` (decoys) | 3000 | ~0.0260 ± 0.0001 |
-   | `addr_id` (real) | 66 | 0.0007 |
+   | key | levels | RAW ICC | NULL-ADJUSTED ICC |
+   |---|---:|---:|---:|
+   | `card_id` (real) | 3000 | 0.6814 | **0.6732 ± 0.0121** |
+   | `dkey_0/1/2` (decoys) | 3000 | ~0.0260 | ~0.0010 |
+   | `addr_id` (real) | 66 | 0.0007 | 0.0002 |
+   | `nukey70` (noise) | 84000 | 0.7038 | 0.0125 |
+   | `nukey` (noise, unique) | 120000 | **1.0000** | **0.0000** |
 
-   `card_id` sits ~4600 decoy-sd above the matched-cardinality null. So the
-   statistic separates the real key from exactly the same-shape decoys that
-   *defeated* the plain cardinality prior — the discriminator item 8 lacked —
-   and it reads `TransactionAmt`, never the target.
+   Raw ICC ranks the meaningless per-row `nukey` (1.0000) and `nukey70` (0.7038)
+   **above** `card_id` (0.6814) — it would promote precisely the near-unique
+   waste the key prior exists to suppress, which is the oracle's real waste class
+   (`day_offset(TransactionDT, <continuous>)`). The **null-adjusted** form
+   `(ICC − null)/(1 − null)`, `null = (k−1)/(n−1)`, subtracts that floor: it
+   leaves `card_id` at 0.673 and sends every noise key, at any cardinality, to
+   ~0. On the adjusted statistic `card_id` sits ~4600 decoy-sd above the null and
+   the unique key is correctly demoted to 0. **The premise holds for the adjusted
+   statistic, not the raw one** — and it reads `TransactionAmt`, never the
+   target. (This correction is why the first commit of this paragraph, which
+   quoted raw ICC and had not tested a near-unique key, was wrong in the same way
+   the PaySim balance-error claim was: a plausible statistic, not the measured
+   one.)
 
-   **The same check states the limit, so it is not discovered later.** `addr_id`
-   reads as null. It is a real signal-bearing key (the velocity term
-   `count_by(combine(card_id, addr_id))`), but its signal lives in event
+   **The check states the limit, so it is not discovered later.** `addr_id`
+   reads as null on both forms. It is a real signal-bearing key (the velocity
+   term `count_by(combine(card_id, addr_id))`), but its signal lives in event
    co-occurrence, not the level of a numeric column, so an ICC-over-numerics
-   prior finds *amount* keys and misses *velocity* keys. The successor would
-   concentrate budget correctly against cardinality-matched decoys and still be
-   blind to a whole class of key.
+   prior finds *amount* keys and misses *velocity* keys.
 
    This green-lights a pre-registration, it does not substitute for one: the
-   check shows the statistic ranks the key, not that a prior built on it lifts
-   end-to-end recall or cuts the between-seed sd (item 8's actual, unmet
-   endpoint). A dilution failure of item 8's kind is *addressed* here — the
-   decoys have low ICC, so budget is not handed to them — but that must be
-   shown on fits, not asserted from a ranking. Untried on fits, and it must get
-   its own pre-registration.
+   check shows the adjusted statistic ranks the key, not that a prior built on it
+   lifts end-to-end recall or cuts the between-seed sd (item 8's actual, unmet
+   endpoint). The weighting must be additive, `weight × (1 + β·ICC_adj)` with β
+   fixed in advance, so a real key with ~zero adjusted structure (`addr_id`) is
+   not zeroed. Untried on fits, and it must get its own pre-registration.
 9. **[review] DSL gaps.** ~~No rolling windows~~ **— built and measured;
    UNRESOLVED, and they stay out of the default op set.** Five bounded-lookback
    ops exist in `afd/dsl.py` and are withheld by `exclude_ops=WINDOW_OPS` in the
