@@ -176,12 +176,21 @@ class FeatureCandidate:
 
 @dataclass
 class FoldScore:
-    """One (fold, seed) measurement. Kept raw so variance can be recomputed."""
+    """One (fold, seed) measurement. Kept raw so variance can be recomputed.
+
+    `baseline` and `with_feature` hold the metric that is driving the accept
+    gate. The two dicts hold every metric the fit was scored on, the driving
+    one included. The duplication is deliberate: the pair of floats is what
+    every consumer reads, and the dicts are what makes a finished run
+    re-readable under a metric that was not the gate at the time.
+    """
 
     fold: int
     seed: int
     baseline: float
     with_feature: float
+    baseline_metrics: dict[str, float] = field(default_factory=dict)
+    with_feature_metrics: dict[str, float] = field(default_factory=dict)
 
     @property
     def delta(self) -> float:
@@ -229,17 +238,61 @@ class EvalResult:
         se = self.delta_std / (n**0.5) if self.delta_std > 0 else 0.0
         return abs(self.delta_mean) / se if se > 0 else 0.0
 
+    def summary_for(self, metric: str) -> dict[str, float] | None:
+        """The same delta arithmetic, read on a metric that was not the gate.
+
+        Derived from `fold_scores` rather than stored, so a secondary metric
+        cannot drift away from the measurements it came from. Returns None if
+        the fits were never scored on that metric -- which is the case for any
+        run recorded before the harness measured more than one.
+        """
+        pairs = [
+            (fs.baseline_metrics[metric], fs.with_feature_metrics[metric])
+            for fs in self.fold_scores
+            if metric in fs.baseline_metrics and metric in fs.with_feature_metrics
+        ]
+        if not pairs:
+            return None
+        deltas = [w - b for b, w in pairs]
+        n = len(deltas)
+        mean = sum(deltas) / n
+        if n > 1:
+            var = sum((d - mean) ** 2 for d in deltas) / (n - 1)
+            std = var**0.5
+        else:
+            std = 0.0
+        se = std / (n**0.5) if std > 0 else 0.0
+        return {
+            "baseline_mean": sum(b for b, _ in pairs) / n,
+            "with_feature_mean": sum(w for _, w in pairs) / n,
+            "delta_mean": mean,
+            "delta_std": std,
+            "snr": abs(mean) / se if se > 0 else 0.0,
+        }
+
+    def all_metrics(self) -> list[str]:
+        for fs in self.fold_scores:
+            if fs.baseline_metrics:
+                return sorted(fs.baseline_metrics)
+        return [self.metric]
+
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["metric"] = self.metric
         d["verdict"] = self.verdict.value
         d["snr"] = self.snr
+        # Every metric the fits were scored on, the gate metric included. This
+        # is what makes a run re-readable later without re-running it.
+        d["metrics"] = {
+            m: s for m in self.all_metrics() if (s := self.summary_for(m)) is not None
+        }
         return d
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "EvalResult":
         d = dict(d)
         d.pop("snr", None)
+        d.pop("metrics", None)  # derived from fold_scores; never read back in
         d["verdict"] = Verdict(d.get("verdict", "neutral"))
         d["fold_scores"] = [FoldScore(**f) for f in d.get("fold_scores", [])]
         known = {f for f in cls.__dataclass_fields__}

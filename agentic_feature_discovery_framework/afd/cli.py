@@ -19,8 +19,14 @@ import time
 import numpy as np
 
 from .agents.critic import RuleCritic
-from .agents.planner import LLMPlanner, TemplatePlanner, anthropic_client
+from .agents.planner import (
+    LLMPlanner,
+    TemplatePlanner,
+    anthropic_client,
+    frame_key_cardinality,
+)
 from .contracts import Budget
+from .dsl import WINDOW_OPS
 from .evaluation.harness import EvalHarness, HarnessConfig
 from .evaluation.protocol import TemporalProtocol
 from .memory.store import MemoryStore
@@ -29,11 +35,22 @@ from .orchestrator import LoopConfig, Orchestrator
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="afd", description=__doc__)
-    p.add_argument("--dataset", choices=["synthetic", "ieee"], default="synthetic")
+    p.add_argument("--dataset", choices=["synthetic", "ieee", "paysim"],
+                   default="synthetic")
     p.add_argument("--planner", choices=["template", "llm"], default="template")
     p.add_argument("--model", default="claude-sonnet-5", help="model for --planner llm")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--rows", type=int, default=100_000, help="synthetic row count")
+    p.add_argument(
+        "--distractor-keys",
+        type=int,
+        default=0,
+        help=(
+            "synthetic only: add N high-cardinality group keys shaped like "
+            "card_id but independent of the target. They make the cardinality "
+            "prior falsifiable -- see experiments/key_prior_check.py."
+        ),
+    )
     p.add_argument("--sample-rows", type=int, default=120_000, help="ieee slice size")
     p.add_argument("--iterations", type=int, default=6)
     p.add_argument("--evaluations", type=int, default=80)
@@ -48,6 +65,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--n-seeds", type=int, default=3, help="model seeds per fold")
     p.add_argument("--folds", type=int, default=3)
     p.add_argument(
+        "--purge-seconds", type=float, default=86400.0,
+        help=(
+            "Gap between a fold's train end and validation start, removing the "
+            "temporal-leakage overlap that backward-looking features create. "
+            "Default 86400 (1 day) suits IEEE/synthetic. PaySim's time grain is "
+            "1 hour and its early steps are dense, so a smaller purge (e.g. "
+            "3600) is appropriate there -- you cannot purge finer than the grain."
+        ),
+    )
+    p.add_argument(
         "--memory-dir",
         default=None,
         help=(
@@ -59,13 +86,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--base-cols",
-        choices=["auto", "ieee-core"],
+        choices=["auto", "ieee-core", "paysim-core"],
         default="auto",
         help=(
             "Baseline feature set. 'ieee-core' uses TransactionAmt, C1-C14, "
             "D1-D15 and dist1/dist2 rather than all 394 columns. The V1-V339 "
             "block is anonymised, largely redundant, and dominates fit time "
-            "without changing what the loop is being asked to discover."
+            "without changing what the loop is being asked to discover. "
+            "'paysim-core' uses amount, step, type and the four balance "
+            "columns, leaving the near-unique account ids as group keys only."
         ),
     )
     p.add_argument(
@@ -77,6 +106,50 @@ def build_parser() -> argparse.ArgumentParser:
             "prediction time. Use it for any number meant to describe a "
             "deployable fraud model; 'all' reproduces the convention used by "
             "published IEEE-CIS work, which aggregates over the whole frame."
+        ),
+    )
+    p.add_argument(
+        "--key-prior",
+        action="store_true",
+        help=(
+            "Weight group-key sampling by cardinality: prefer keys with enough "
+            "levels to carry information and enough rows per level to estimate "
+            "an aggregate. Off by default so the pre-prior runs stay the "
+            "control arm. See DESIGN.md item 8."
+        ),
+    )
+    p.add_argument(
+        "--metric",
+        choices=["auc", "precision"],
+        default="auc",
+        help=(
+            "Which metric drives the accept gate. 'precision' uses precision "
+            "at --review-capacity, which is what a fraud team operates on: at "
+            "a 3.5%% positive rate no one reviews every alert, so AUC gives "
+            "credit for ranking that is never acted on. Both metrics are "
+            "measured on every fit whichever is selected."
+        ),
+    )
+    p.add_argument(
+        "--review-capacity",
+        type=float,
+        default=0.01,
+        help=(
+            "Share of transactions the review queue can hold, for --metric "
+            "precision. 0.01 of a 120k slice is 1200 alerts against about "
+            "4200 frauds, so recall is capped near 0.29."
+        ),
+    )
+    p.add_argument(
+        "--no-holdout",
+        action="store_true",
+        help=(
+            "Skip holdout scoring. Use for a FEASIBILITY run on a dataset with "
+            "no pre-registered study yet: it reports the measured noise band, "
+            "the wall-clock and how many candidates clear the gate, without "
+            "ever revealing a holdout delta. Seeing that delta would let a "
+            "later study's sample and budget be tuned to flatter it -- the "
+            "outer-loop selection PROTOCOL.md forbids. See LoopConfig."
         ),
     )
     p.add_argument("--quiet", action="store_true")
@@ -104,7 +177,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.dataset == "synthetic":
         from .data.synthetic import make_synthetic
 
-        frame, spec, ground_truth = make_synthetic(n_rows=args.rows, seed=args.seed)
+        frame, spec, ground_truth = make_synthetic(
+            n_rows=args.rows,
+            seed=args.seed,
+            n_distractor_keys=args.distractor_keys,
+        )
+    elif args.dataset == "paysim":
+        from .data.paysim import load_paysim
+
+        frame, spec = load_paysim(sample_rows=args.sample_rows)
     else:
         from .data.ieee import load_ieee
 
@@ -113,24 +194,45 @@ def main(argv: list[str] | None = None) -> int:
     y = frame[spec.target].to_numpy().astype(np.int8)
 
     base_columns = None
-    if args.base_cols == "ieee-core":
+    if args.base_cols == "paysim-core":
+        from .data.paysim import PAYSIM_CORE
+
+        present = set(frame.columns)
+        base_columns = [c for c in PAYSIM_CORE if c in present]
+    elif args.base_cols == "ieee-core":
         present = set(frame.columns)
         base_columns = [c for c in IEEE_CORE if c in present]
 
-    protocol = TemporalProtocol(n_folds=args.folds, seed=args.seed)
+    protocol = TemporalProtocol(
+        n_folds=args.folds, seed=args.seed, purge_seconds=args.purge_seconds)
     harness = EvalHarness(
         frame=frame,
         y=y,
         spec=spec,
         protocol=protocol,
-        config=HarnessConfig(n_seeds=args.n_seeds, seed_base=args.seed),
+        config=HarnessConfig(
+            n_seeds=args.n_seeds,
+            seed_base=args.seed,
+            metric=args.metric,
+            review_capacity=args.review_capacity,
+        ),
         base_columns=base_columns,
     )
 
     if args.planner == "llm":
         planner = LLMPlanner(client=anthropic_client(model=args.model))
     else:
-        planner = TemplatePlanner(seed=args.seed, causal_only=args.ops == "causal")
+        planner = TemplatePlanner(
+            seed=args.seed,
+            causal_only=args.ops == "causal",
+            # The bounded-lookback family is registered but withheld from the
+            # default op set until DESIGN.md item 9 decides on it. Adopting it
+            # is deleting this line, and it obliges a headline re-measurement.
+            exclude_ops=WINDOW_OPS,
+            key_cardinality=(
+                frame_key_cardinality(frame, spec) if args.key_prior else None
+            ),
+        )
 
     memory_dir = args.memory_dir
     if memory_dir is None:
@@ -152,7 +254,10 @@ def main(argv: list[str] | None = None) -> int:
             max_seconds=args.minutes * 60,
             patience_iterations=args.patience,
         ),
-        config=LoopConfig(proposals_per_iteration=args.proposals),
+        config=LoopConfig(
+            proposals_per_iteration=args.proposals,
+            score_holdout=not args.no_holdout,
+        ),
         seed=args.seed,
     )
 
@@ -164,8 +269,11 @@ def main(argv: list[str] | None = None) -> int:
     if ground_truth is not None:
         from .data.synthetic import recovery_report
 
+        # Pass the frame so matching is by value, not by string. Without it
+        # the report under-credits: a planted mechanism found under a
+        # different expression scores as a miss. DESIGN.md item 6.
         summary["recovery"] = recovery_report(
-            [c.expr for c in report.accepted], ground_truth
+            [c.expr for c in report.accepted], ground_truth, frame=frame, spec=spec
         )
 
     print(json.dumps(summary, indent=2, default=str))

@@ -114,6 +114,12 @@ def make_synthetic(
     velocity_weight: float = 0.7,
     hour_weight: float = 0.6,
     irreducible_noise_std: float = 1.35,
+    # A burst term no expanding aggregate can express: the time this card's
+    # last five events took. DEFAULT 0.0, which leaves the frame, the target
+    # and the answer key bit-identical to every oracle run measured before the
+    # window ops existed. Raise it only to test bounded-lookback ops.
+    window_weight: float = 0.0,
+    n_distractor_keys: int = 0,
     name: str = "synthetic-ieee-like",
 ) -> tuple[pl.DataFrame, DatasetSpec, list[GroundTruthFeature]]:
     """Generate an IEEE-CIS-shaped frame with a known, DSL-expressible signal.
@@ -193,6 +199,26 @@ def make_synthetic(
         else:
             noise_cols[f"noise_{i}"] = rng.lognormal(0.0, 1.0, size=n_rows)
 
+    # -- distractor group keys: high cardinality, zero signal ----------------
+    # These exist to falsify the cardinality prior (DESIGN.md item 8). The
+    # prior prefers keys with many levels, and the oracle's one signal-bearing
+    # key (`card_id`) also happens to have the most levels -- so an oracle
+    # without distractors cannot tell "cardinality proxies usefulness" apart
+    # from "chases cardinality". A dkey has card_id's shape and no relation to
+    # the target whatsoever: if the prior is only cardinality-chasing, the
+    # dkeys absorb the reallocated budget and recovery does not improve.
+    #
+    # Drawn from a separate stream so that at the default of 0 the main rng is
+    # untouched and every oracle number measured before this existed still
+    # reproduces exactly.
+    distractor_cols: dict[str, np.ndarray] = {}
+    if n_distractor_keys:
+        drng = np.random.default_rng(seed + 10_000)
+        for i in range(n_distractor_keys):
+            distractor_cols[f"dkey_{i}"] = drng.choice(
+                n_cards, size=n_rows, p=card_weights
+            ).astype(np.int64)
+
     frame = pl.DataFrame(
         {
             "TransactionID": np.arange(n_rows, dtype=np.int64),
@@ -203,6 +229,7 @@ def make_synthetic(
             "addr_id": addr_id,
             **counts,
             **noise_cols,
+            **distractor_cols,
         }
     )
     # Sort ascending by time -- required for the temporal DSL ops used below
@@ -217,6 +244,7 @@ def make_synthetic(
     expr_gap = "time_since_prev_by(TransactionDT, card_id)"
     expr_velocity = "count_by(combine(card_id, addr_id))"
     expr_hour = "hour_of(TransactionDT)"
+    expr_window = "wspan_by(TransactionDT, card_id, 5)"
 
     def _compute(expr: str) -> np.ndarray:
         s = frame.select(compile_expr(expr, columns, time_col=TIME_COL).alias("f"))["f"]
@@ -248,8 +276,24 @@ def make_synthetic(
     diurnal = np.cos(2 * np.pi * (hour_val - 3.0) / 24.0)
     term_hour = hour_weight * diurnal
 
+    # -- term 5 (optional): a burst only a bounded window can see -------------
+    # `wspan_by` measures the seconds this card's previous 5 events took. An
+    # expanding mean cannot express it: a card with a long quiet history and
+    # five charges in two minutes has an ordinary lifetime average and a tiny
+    # span. Rows with fewer than 5 earlier events contribute 0 rather than
+    # being coerced, for the same reason the null gap does above.
+    term_window = np.zeros(n_rows)
+    if window_weight:
+        span_val = _compute(expr_window)
+        span_null = np.isnan(span_val)
+        span_filled = np.where(span_null, np.nanmedian(span_val), span_val)
+        z_span = _zscore(np.log1p(np.clip(span_filled, 0, None)))
+        term_window = np.where(span_null, 0.0, -window_weight * z_span)
+
     irreducible = rng.normal(0.0, irreducible_noise_std, size=n_rows)
-    logit_no_intercept = term_ratio + term_gap + term_velocity + term_hour + irreducible
+    logit_no_intercept = (
+        term_ratio + term_gap + term_velocity + term_hour + term_window + irreducible
+    )
 
     intercept = _calibrate_intercept(logit_no_intercept, target_positive_rate)
     prob = _sigmoid(logit_no_intercept + intercept)
@@ -292,8 +336,25 @@ def make_synthetic(
             ),
         ),
     ]
+    if window_weight:
+        ground_truth.append(
+            GroundTruthFeature(
+                expr=expr_window,
+                effect_size=-window_weight,
+                description=(
+                    "Seconds spanned by this card's previous 5 transactions; a "
+                    "short span (a burst) raises fraud probability. Cards with "
+                    "fewer than 5 earlier events are neutral. No expanding "
+                    "aggregate can express this."
+                ),
+            )
+        )
 
-    force_categorical = {"card_id", "addr_id", "ProductCD"}
+    # dkeys are forced rather than left to the heuristic: at 3000 levels in
+    # 120k rows they pass the integer ratio rule (0.025 < 0.03) only by
+    # accident of `n_rows`, and at a different --rows they would silently
+    # become numeric and the falsification apparatus would vanish again.
+    force_categorical = {"card_id", "addr_id", "ProductCD"} | set(distractor_cols)
     force_numeric = {f"C{i}" for i in range(1, 6)} | set(noise_cols.keys()) | {"TransactionAmt"}
 
     spec = infer_spec(
@@ -313,16 +374,100 @@ def make_synthetic(
     return frame, spec, ground_truth
 
 
+# A matched pair must rank the rows this similarly before it counts as "the
+# same feature found under a different expression". Declared, not tuned: 0.9 is
+# "ranks the rows nearly the same", and `tests/test_recovery.py` measures which
+# conclusions move across 0.8/0.9/0.95 so the choice is auditable. Sensitivity
+# is reported in DESIGN.md rather than hidden in this constant.
+_MATCH_RHO = 0.9
+
+# Below this many rows where both columns are non-null, a correlation is not
+# worth reading. Causal ops return null for the first row of each key
+# (invariant 8), so overlap is never the full frame.
+_MIN_OVERLAP = 100
+
+
+def _rank_correlation(a: np.ndarray, b: np.ndarray) -> float:
+    """|Spearman rho| over rows where both columns are present.
+
+    Absolute, because a feature and its negation carry the same information --
+    `sub(x, mean)` and `sub(mean, x)` are the same discovery, and a tree model
+    cannot tell them apart. Sign here would score a correct find as a miss.
+    """
+    from scipy import stats
+
+    mask = np.isfinite(a) & np.isfinite(b)
+    if int(mask.sum()) < _MIN_OVERLAP:
+        return 0.0
+    x, y = a[mask], b[mask]
+    # A constant column has no ranking, so it correlates with nothing.
+    if np.all(x == x[0]) or np.all(y == y[0]):
+        return 0.0
+    rho = stats.spearmanr(x, y).statistic
+    return 0.0 if not np.isfinite(rho) else abs(float(rho))
+
+
+def _materialise(
+    exprs: list[str], frame: pl.DataFrame, spec: DatasetSpec
+) -> dict[str, np.ndarray | None]:
+    """Compute each expression against the frame. None if it will not compile."""
+    columns = set(frame.columns)
+    out: dict[str, np.ndarray | None] = {}
+    for expr in exprs:
+        if expr in out:
+            continue
+        try:
+            series = frame.select(
+                compile_expr(expr, columns, spec.time_col).alias("__f")
+            )["__f"]
+            out[expr] = series.cast(pl.Float64).to_numpy()
+        except Exception:
+            out[expr] = None
+    return out
+
+
 def recovery_report(
-    accepted_exprs: list[str], ground_truth: list[GroundTruthFeature]
+    accepted_exprs: list[str],
+    ground_truth: list[GroundTruthFeature],
+    frame: pl.DataFrame | None = None,
+    spec: DatasetSpec | None = None,
+    match_rho: float = _MATCH_RHO,
 ) -> dict:
     """Score a discovery run's accepted expressions against the answer key.
 
-    Matching is done on `afd.dsl.canonicalize(expr)`, not the raw string, so
-    that formatting differences (`a/b` vs `div(a,b)`, reordered commutative
-    args, extra parens) do not count as a miss -- the whole point of
-    canonicalisation (afd/dsl.py) is that two expressions computing the same
-    thing are the same feature.
+    Two matching modes, and the difference is DESIGN.md item 6.
+
+    **By value (used when `frame` and `spec` are given).** Each accepted and
+    each planted expression is materialised, and pairs are scored by absolute
+    Spearman rank correlation. This is the honest test: the question is whether
+    the loop found the planted *mechanism*, not whether it wrote it the same
+    way. String matching answers the second and reports the first.
+
+    That the string metric is fragile is easy to show: `zscore_by(amt, card)`
+    ranks the rows at |rho| = 0.994 against the planted
+    `ratio_to_mean_by(amt, card)` -- the same discovery -- and string matching
+    scores it a miss.
+
+    What this fix does NOT do is change any number already in DESIGN.md. Both
+    modes were run over four recorded oracle runs and agreed on every one.
+    DESIGN.md used to say the metric under-credited because a run accepted
+    `mean_by(TransactionAmt, card_id)`, "the same card-aggregate mechanism" as
+    the planted ratio. Measured, those two rank the rows at **|rho| = 0.001**.
+    They share a group key and nothing else: one is a card's typical spend
+    level and is constant within the card, the other is this charge's deviation
+    from that level. The old claim was a mechanism asserted from a shared
+    substring, and it was wrong.
+
+    Pairing is **one-to-one, by maximum-weight bipartite matching**, not greedy
+    per-feature best match. The planted features correlate with each other:
+    three of the four on this oracle are functions of `card_id` aggregates, so
+    one accepted column can score above the bar against several of them.
+    Greedy matching lets a single discovery claim two planted features and
+    inflates recall. `scipy.optimize.linear_sum_assignment` forbids that.
+
+    **By canonical string (the fallback, when no frame is given).** Kept so the
+    function still works without data, and so old callers do not break, but it
+    under-credits and the returned `match_mode` says which was used.
 
     Returns a dict with:
         precision: found / n_accepted (0.0 if nothing was accepted)
@@ -349,28 +494,88 @@ def recovery_report(
     gt_by_canon: dict[str, GroundTruthFeature] = {}
     for gt in ground_truth:
         gt_by_canon[_safe_canon(gt.expr)] = gt
+    planted = list(gt_by_canon.values())
 
-    found: set[str] = set()
-    false_discoveries: list[str] = []
-    for expr in accepted_exprs:
-        c = _safe_canon(expr)
-        if c in gt_by_canon:
-            found.add(c)
-        else:
-            false_discoveries.append(expr)
-
-    n_planted = len(gt_by_canon)
+    n_planted = len(planted)
     n_accepted = len(accepted_exprs)
-    n_found = len(found)
-    missed = [gt.expr for c, gt in gt_by_canon.items() if c not in found]
+
+    if frame is not None and spec is not None:
+        pairs = _match_by_value(accepted_exprs, planted, frame, spec, match_rho)
+        match_mode = "rank_correlation"
+    else:
+        pairs = _match_by_canonical(accepted_exprs, planted, _safe_canon)
+        match_mode = "canonical_string"
+
+    matched_accepted = {a for a, _, _ in pairs}
+    matched_planted = {p for _, p, _ in pairs}
+    n_found = len(pairs)
 
     return {
+        "match_mode": match_mode,
+        "match_rho": match_rho if match_mode == "rank_correlation" else None,
         "precision": (n_found / n_accepted) if n_accepted else 0.0,
         "recall": (n_found / n_planted) if n_planted else 0.0,
         "n_planted": n_planted,
         "n_accepted": n_accepted,
         "n_found": n_found,
-        "found": sorted(found),
-        "missed": missed,
-        "false_discoveries": false_discoveries,
+        # Each match names both sides and the evidence for it, so a reader can
+        # disagree with the threshold without re-running anything.
+        "matches": [
+            {"accepted": a, "planted": p, "rho": round(r, 4)}
+            for a, p, r in sorted(pairs, key=lambda t: -t[2])
+        ],
+        "found": sorted(matched_accepted),
+        "missed": [gt.expr for gt in planted if gt.expr not in matched_planted],
+        "false_discoveries": [
+            e for e in accepted_exprs if e not in matched_accepted
+        ],
     }
+
+
+def _match_by_canonical(
+    accepted_exprs: list[str],
+    planted: list[GroundTruthFeature],
+    safe_canon,
+) -> list[tuple[str, str, float]]:
+    """Exact canonical-form matching. The old behaviour, kept as a fallback."""
+    by_canon = {safe_canon(gt.expr): gt.expr for gt in planted}
+    seen: set[str] = set()
+    pairs = []
+    for expr in accepted_exprs:
+        c = safe_canon(expr)
+        if c in by_canon and by_canon[c] not in seen:
+            seen.add(by_canon[c])
+            pairs.append((expr, by_canon[c], 1.0))
+    return pairs
+
+
+def _match_by_value(
+    accepted_exprs: list[str],
+    planted: list[GroundTruthFeature],
+    frame: pl.DataFrame,
+    spec: DatasetSpec,
+    match_rho: float,
+) -> list[tuple[str, str, float]]:
+    """One-to-one matching on |Spearman rho| between materialised columns."""
+    from scipy.optimize import linear_sum_assignment
+
+    acc_cols = _materialise(accepted_exprs, frame, spec)
+    gt_cols = _materialise([gt.expr for gt in planted], frame, spec)
+    acc = [e for e in acc_cols if acc_cols[e] is not None]
+    gts = [gt.expr for gt in planted if gt_cols.get(gt.expr) is not None]
+    if not acc or not gts:
+        return []
+
+    rho = np.zeros((len(acc), len(gts)))
+    for i, a in enumerate(acc):
+        for j, g in enumerate(gts):
+            rho[i, j] = _rank_correlation(acc_cols[a], gt_cols[g])
+
+    # Maximise total correlation over one-to-one assignments, then keep only
+    # the pairs that clear the bar. Thresholding after assignment rather than
+    # before is deliberate: it stops a strong pair being broken up to satisfy
+    # a weak one.
+    rows, cols = linear_sum_assignment(-rho)
+    return [
+        (acc[i], gts[j], rho[i, j]) for i, j in zip(rows, cols) if rho[i, j] >= match_rho
+    ]

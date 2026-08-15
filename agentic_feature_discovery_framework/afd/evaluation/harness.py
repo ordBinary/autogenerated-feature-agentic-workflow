@@ -29,6 +29,13 @@ configuration in use.
 **Baseline fitted once.** The baseline is a property of (data, folds, seeds,
 params), not of the candidate. Refitting it per candidate would add an
 independent noise term to every delta and roughly double the run cost.
+
+**Every fit is scored on all metrics; one of them decides.** A fit is the
+expensive step and AUC is not the metric a fraud team lives with, so each fit
+reports AUC and precision at several review capacities. `config.metric` selects
+which one drives deltas, the noise band and the verdict. The others are carried
+along and reported, which makes the two readings of the same run comparable
+without paying for a second run.
 """
 
 from __future__ import annotations
@@ -103,6 +110,52 @@ DEFAULT_LGBM_PARAMS: dict[str, Any] = {
 }
 
 
+# Review capacities scored on every fit. 1% of a 120k slice is 1200 alerts
+# against roughly 4200 frauds, so recall is capped near 0.29 -- which is the
+# situation an actual review queue is in. The 0.5% and 2% values bracket it so
+# a result that only holds at one capacity is visible as such.
+DEFAULT_CAPACITIES: tuple[float, ...] = (0.005, 0.01, 0.02)
+
+
+def capacity_metric_name(capacity: float) -> str:
+    """Metric key for a review capacity. 0.01 -> 'precision@1pct'."""
+    return f"precision@{capacity * 100:g}pct"
+
+
+def precision_at_capacity(
+    y_true: np.ndarray, pred: np.ndarray, capacity: float
+) -> float:
+    """Fraction of true positives among the top `capacity` share of scores.
+
+    This is what a fraud team gets: the queue holds k alerts, the model fills
+    it with its k highest scores, and the number that matters is how many of
+    those were worth opening. AUC instead integrates over every threshold,
+    including the ones no one will ever operate at.
+
+    Ties are broken by a stable descending sort, so a model that assigns one
+    score to a large block of rows gets whatever order the data arrived in
+    rather than a favourable one. That is pessimistic and deterministic; a
+    random tie-break would add a noise term the harness cannot see.
+    """
+    n = int(y_true.size)
+    k = max(1, int(np.ceil(capacity * n)))
+    # Stable sort on the negated score: equal scores keep row order.
+    top = np.argsort(-np.asarray(pred, dtype=np.float64), kind="stable")[:k]
+    return float(np.sum(y_true[top] > 0) / k)
+
+
+# Rules for turning |delta| over null features into the accept bar. Compared
+# under a pre-registered rule in experiments/band_recall_check.py; the winner
+# is the default in HarnessConfig. Kept as a table so an old run can be
+# reproduced by name rather than by editing code.
+NOISE_ESTIMATORS: dict[str, Any] = {
+    "quantile": lambda d, q: float(np.quantile(d, q)),
+    "max": lambda d, q: float(np.max(d)),
+    "mean_plus_2sd": lambda d, q: float(np.mean(d) + 2.0 * np.std(d, ddof=1)),
+    "mean_plus_3sd": lambda d, q: float(np.mean(d) + 3.0 * np.std(d, ddof=1)),
+}
+
+
 @dataclass
 class HarnessConfig:
     n_seeds: int = 3
@@ -116,11 +169,57 @@ class HarnessConfig:
     # Verdict thresholds. min_snr is applied to |delta_mean| / stderr(delta).
     min_snr: float = 2.0
     noise_quantile: float = 0.95
+
+    # How null deltas become the accept bar. Changed from "quantile" to
+    # "mean_plus_3sd" on 2026-08-07 by the pre-registered rule in
+    # experiments/band_recall_check.py (DESIGN.md item 14).
+    #
+    # EVERY NUMBER MEASURED BEFORE THAT DATE USED "quantile". The bar moved,
+    # so accept decisions moved with it, and results either side of the change
+    # are not comparable. Set noise_estimator="quantile" to reproduce an old
+    # run; do not mix the two in one comparison.
+    #
+    # Why: with n_null=8 the sample 0.95 quantile lands near the population's
+    # 88th percentile, so the old bar admitted 14.6% of held-out null features
+    # on IEEE. mean+3sd admits 3.1%. Measured cost in expected recall over ten
+    # held-out oracle seeds: 0.829 -> 0.790, a 4.6% relative loss against a
+    # pre-registered allowance of 10%.
+    noise_estimator: str = "mean_plus_3sd"
     cache_baseline: bool = True
+
+    # Which metric drives deltas, the noise band and the verdict. "auc" or
+    # "precision". Everything in `capacities` is measured either way.
+    metric: str = "auc"
+    review_capacity: float = 0.01
+    capacities: tuple[float, ...] = DEFAULT_CAPACITIES
+
+    def __post_init__(self) -> None:
+        if self.metric not in ("auc", "precision"):
+            raise ValueError(f"unknown metric {self.metric!r}")
+        if self.noise_estimator not in NOISE_ESTIMATORS:
+            raise ValueError(
+                f"unknown noise_estimator {self.noise_estimator!r}; "
+                f"choose from {sorted(NOISE_ESTIMATORS)}"
+            )
+        self.capacities = tuple(sorted(set(self.capacities) | {self.review_capacity}))
+        if not 0.0 < self.review_capacity < 1.0:
+            raise ValueError("review_capacity must be a share in (0, 1)")
+
+    @property
+    def primary_metric(self) -> str:
+        """Name of the metric the accept gate reads."""
+        if self.metric == "auc":
+            return "auc"
+        return capacity_metric_name(self.review_capacity)
+
+    def metric_names(self) -> list[str]:
+        return ["auc"] + [capacity_metric_name(c) for c in self.capacities]
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["lgbm_params"] = dict(self.lgbm_params)
+        d["capacities"] = list(self.capacities)
+        d["primary_metric"] = self.primary_metric
         return d
 
 
@@ -252,8 +351,9 @@ class EvalHarness:
             self.config.seed_base + i for i in range(self.config.n_seeds)
         ]
 
-        self._baseline: dict[tuple[int, int], float] | None = None
+        self._baseline_all: dict[tuple[int, int], dict[str, float]] | None = None
         self._noise_band: float | None = None
+        self._noise_band_ci: tuple[float, float] = (float("nan"), float("nan"))
         self._noise_deltas: list[float] = []
         self.n_fits: int = 0
         self.total_fit_seconds: float = 0.0
@@ -291,15 +391,34 @@ class EvalHarness:
 
     # -- fitting ------------------------------------------------------------
 
-    def _fit_auc(self, X: np.ndarray, fold: Fold, seed: int) -> float:
-        """Fit on fold.train_idx, return ROC AUC on fold.val_idx.
+    def _score_predictions(
+        self, y_true: np.ndarray, pred: np.ndarray
+    ) -> dict[str, float]:
+        """Every metric, from one set of predictions.
+
+        Scoring is microseconds against a fit measured in seconds, so there is
+        no reason to compute only the metric currently selected. Carrying all
+        of them is what lets a run be read as AUC and as precision at capacity
+        without being run twice, and it keeps the baseline cache valid when
+        `config.metric` changes.
+        """
+        from sklearn.metrics import roc_auc_score
+
+        out = {"auc": float(roc_auc_score(y_true, pred))}
+        for cap in self.config.capacities:
+            out[capacity_metric_name(cap)] = precision_at_capacity(y_true, pred, cap)
+        return out
+
+    def _fit_metrics(
+        self, X: np.ndarray, fold: Fold, seed: int
+    ) -> dict[str, float]:
+        """Fit on fold.train_idx, score every metric on fold.val_idx.
 
         All four LightGBM RNG streams are pinned to the same `seed` so that the
         only thing distinguishing a baseline fit from its paired treatment fit
         is the width of X.
         """
         import lightgbm as lgb
-        from sklearn.metrics import roc_auc_score
 
         params = dict(self.config.lgbm_params)
         params.update(
@@ -324,35 +443,51 @@ class EvalHarness:
         pred = booster.predict(X[va])
         self.n_fits += 1
         self.total_fit_seconds += _time.perf_counter() - t0
-        return float(roc_auc_score(self.y[va], pred))
+        return self._score_predictions(self.y[va], pred)
 
     # -- baseline -----------------------------------------------------------
 
-    def baseline(self, force: bool = False) -> dict[tuple[int, int], float]:
+    def baseline_all(self, force: bool = False) -> dict[tuple[int, int], dict[str, float]]:
         """Fit the base model on every (fold, seed) exactly once.
 
         Cached on the instance and, keyed by `fingerprint()`, to disk. Returns
-        {(fold_index, seed): auc}.
+        {(fold_index, seed): {metric: value}}.
+
+        The fingerprint deliberately does not include `config.metric` or the
+        capacities: those change how a fit is *read*, not how it is *made*.
+        Switching the accept gate from AUC to precision must not silently
+        refit a baseline that is already on disk, or the two readings stop
+        being comparable. A cache written by an older single-metric version is
+        treated as a miss rather than upgraded, since the fits it recorded
+        cannot produce the precision numbers after the fact.
         """
-        if self._baseline is not None and not force:
-            return self._baseline
+        if self._baseline_all is not None and not force:
+            return self._baseline_all
 
         path = self._baseline_path()
         if self.config.cache_baseline and not force and path.exists():
             raw = json.loads(path.read_text())
-            self._baseline = {
-                (int(k.split("|")[0]), int(k.split("|")[1])): float(v)
-                for k, v in raw["scores"].items()
-            }
-            return self._baseline
+            cached = raw.get("scores", {})
+            wanted = set(self.config.metric_names())
+            usable = cached and all(
+                isinstance(v, dict) and wanted <= set(v) for v in cached.values()
+            )
+            if usable:
+                self._baseline_all = {
+                    (int(k.split("|")[0]), int(k.split("|")[1])): {
+                        m: float(x) for m, x in v.items()
+                    }
+                    for k, v in cached.items()
+                }
+                return self._baseline_all
 
-        scores: dict[tuple[int, int], float] = {}
+        scores: dict[tuple[int, int], dict[str, float]] = {}
         for fold in self.folds:
             for seed in self.seeds:
-                scores[(fold.index, seed)] = self._fit_auc(
+                scores[(fold.index, seed)] = self._fit_metrics(
                     self.base_matrix, fold, seed
                 )
-        self._baseline = scores
+        self._baseline_all = scores
 
         if self.config.cache_baseline:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -367,13 +502,21 @@ class EvalHarness:
                         "scores": {
                             f"{f}|{s}": v for (f, s), v in scores.items()
                         },
-                        "mean": float(np.mean(list(scores.values()))),
+                        "mean": {
+                            m: float(np.mean([v[m] for v in scores.values()]))
+                            for m in self.config.metric_names()
+                        },
                     },
                     indent=2,
                     default=str,
                 )
             )
-        return self._baseline
+        return self._baseline_all
+
+    def baseline(self, force: bool = False) -> dict[tuple[int, int], float]:
+        """The baseline reduced to the metric currently driving the gate."""
+        m = self.config.primary_metric
+        return {k: v[m] for k, v in self.baseline_all(force=force).items()}
 
     @property
     def baseline_mean(self) -> float:
@@ -413,7 +556,8 @@ class EvalHarness:
         `values` lets a caller supply a precomputed column (used by
         `calibrate_noise`, whose null features are not expressible in the DSL).
         """
-        base_scores = self.baseline()
+        base_scores = self.baseline_all()
+        primary = self.config.primary_metric
         col = (
             self.compile_candidate(candidate)
             if values is None
@@ -429,20 +573,23 @@ class EvalHarness:
         fold_scores: list[FoldScore] = []
         for fold in self.folds:
             for seed in self.seeds:
-                with_feat = self._fit_auc(aug, fold, seed)
+                with_feat = self._fit_metrics(aug, fold, seed)
+                base = base_scores[(fold.index, seed)]
                 fold_scores.append(
                     FoldScore(
                         fold=fold.index,
                         seed=seed,
-                        baseline=base_scores[(fold.index, seed)],
-                        with_feature=with_feat,
+                        baseline=base[primary],
+                        with_feature=with_feat[primary],
+                        baseline_metrics=dict(base),
+                        with_feature_metrics=dict(with_feat),
                     )
                 )
         elapsed = _time.perf_counter() - t0
 
         deltas = np.array([fs.delta for fs in fold_scores], dtype=np.float64)
         result = EvalResult(
-            metric="auc",
+            metric=primary,
             n_folds=len(self.folds),
             n_seeds=len(self.seeds),
             baseline_mean=float(np.mean([fs.baseline for fs in fold_scores])),
@@ -516,6 +663,28 @@ class EvalHarness:
         That is intentional: the cost of a false accept (a junk feature entering
         the accepted set and contaminating every later comparison) is much
         higher than the cost of a false reject (one more candidate proposed).
+
+        THE BAR IS ITSELF A MEASUREMENT, AND IT IS NOT A PRECISE ONE. Measured
+        on the oracle against a 48-null pool (experiments/noise_band_check.py):
+        at n_null=8 the band has a **coefficient of variation of 0.21** and a
+        95% interval spanning a factor of 2.5, and it admits **14.6% of
+        held-out null features**. "0.95 quantile" names the estimator, not the
+        false-accept rate -- with 8 draws the sample 0.95 quantile sits near the
+        88th percentile of the population, so roughly one worthless feature in
+        seven clears it.
+
+        Two consequences, neither of which changes the gate:
+
+        - `band_ci` is now reported beside the band, so no reader has to assume
+          the bar is exact. It is a bootstrap over the same 8 deltas, which
+          understates the true spread -- resampling 8 points cannot recover a
+          tail it never saw. Treat it as a lower bound and the 0.21 CV above as
+          the better estimate.
+        - Changing the estimator is indicated and is deliberately NOT done here.
+          Picking the rule that looks best on oracle numbers already seen is the
+          outer-loop selection effect this framework exists to prevent. It needs
+          its own pre-registration on a held-out configuration; DESIGN.md item 7
+          carries the candidates and the measured trade-off.
         """
         self.baseline()
         deltas: list[float] = []
@@ -531,10 +700,39 @@ class EvalHarness:
                     "snr": res.snr,
                 }
             )
-        band = float(np.quantile(deltas, self.config.noise_quantile))
+        estimator = NOISE_ESTIMATORS[self.config.noise_estimator]
+        band = float(estimator(deltas, self.config.noise_quantile))
         self._noise_deltas = deltas
         self._noise_band = band
+        self._noise_band_ci = self._band_interval(deltas)
         return band
+
+    def _band_interval(self, deltas: list[float]) -> tuple[float, float]:
+        """Bootstrap 95% interval for the band. No extra model fits.
+
+        Understates the spread, for a reason worth stating rather than hiding:
+        a bootstrap resamples the 8 deltas it was given, so it can only see the
+        tail those 8 happened to contain. Against a 48-null pool the true CV is
+        0.21; this will usually report less. It is here so the bar stops
+        looking like a constant, not so it can be quoted as the bar's error.
+        """
+        if len(deltas) < 2:
+            return (float("nan"), float("nan"))
+        rng = np.random.default_rng(0)
+        arr = np.asarray(deltas)
+        draws = rng.choice(len(arr), size=(2000, len(arr)), replace=True)
+        estimator = NOISE_ESTIMATORS[self.config.noise_estimator]
+        bars = np.array(
+            [estimator(row, self.config.noise_quantile) for row in arr[draws]]
+        )
+        lo, hi = np.percentile(bars, [2.5, 97.5])
+        return (float(lo), float(hi))
+
+    @property
+    def noise_band_ci(self) -> tuple[float, float]:
+        if self._noise_band is None:
+            raise RuntimeError("call calibrate_noise() before reading the band")
+        return self._noise_band_ci
 
     @property
     def noise_band(self) -> float:
@@ -617,25 +815,51 @@ class EvalHarness:
 
         base_by_seed, feat_by_seed = {}, {}
         for seed in self.seeds:
-            base_by_seed[seed] = self._fit_auc(self.base_matrix, fold, seed)
-            feat_by_seed[seed] = self._fit_auc(aug, fold, seed)
+            base_by_seed[seed] = self._fit_metrics(self.base_matrix, fold, seed)
+            feat_by_seed[seed] = self._fit_metrics(aug, fold, seed)
 
-        b = float(np.mean(list(base_by_seed.values())))
-        f = float(np.mean(list(feat_by_seed.values())))
+        def mean_of(d: dict[int, dict[str, float]], metric: str) -> float:
+            return float(np.mean([v[metric] for v in d.values()]))
+
+        # The holdout is scored once, so it is scored on everything. Reporting
+        # only the gate metric would mean a later question about the other one
+        # could not be answered without a second holdout use, which the
+        # protocol correctly refuses.
+        metrics = {
+            m: {
+                "baseline": mean_of(base_by_seed, m),
+                "with_features": mean_of(feat_by_seed, m),
+                "delta": mean_of(feat_by_seed, m) - mean_of(base_by_seed, m),
+            }
+            for m in self.config.metric_names()
+        }
+        primary = self.config.primary_metric
         return {
             "n_features": len(cols),
             "features": names,
             "n_train": fold.n_train,
             "n_holdout": fold.n_val,
-            "baseline_auc": b,
-            "with_features_auc": f,
-            "holdout_delta": f - b,
+            "metric": primary,
+            # Kept under their original names: AUC is reported whatever the
+            # gate metric is, so every run in DESIGN.md stays comparable to
+            # every run recorded before the gate became configurable.
+            "baseline_auc": metrics["auc"]["baseline"],
+            "with_features_auc": metrics["auc"]["with_features"],
+            "holdout_delta": metrics[primary]["delta"],
+            "metrics": metrics,
             "causality": contamination,
             "per_seed": {
                 str(s): {
-                    "baseline": base_by_seed[s],
-                    "with_features": feat_by_seed[s],
-                    "delta": feat_by_seed[s] - base_by_seed[s],
+                    "baseline": base_by_seed[s][primary],
+                    "with_features": feat_by_seed[s][primary],
+                    "delta": feat_by_seed[s][primary] - base_by_seed[s][primary],
+                    "all_metrics": {
+                        m: {
+                            "baseline": base_by_seed[s][m],
+                            "with_features": feat_by_seed[s][m],
+                        }
+                        for m in self.config.metric_names()
+                    },
                 }
                 for s in self.seeds
             },
@@ -717,6 +941,8 @@ class EvalHarness:
             "seeds": self.seeds,
             "config": self.config.to_dict(),
             "fingerprint": self.fingerprint(),
+            "metric": self.config.primary_metric,
+            "metrics_scored": self.config.metric_names(),
             "noise_band": self._noise_band,
             "n_fits": self.n_fits,
             "total_fit_seconds": self.total_fit_seconds,

@@ -14,3 +14,18 @@ pytest>=8.0
 # Only needed for the LLM planner (`--planner llm`). The control arm, and
 # every number reported so far, runs without it.
 # anthropic>=0.40
+
+# External baselines (DESIGN.md item 11). Only needed to run
+# experiments/baseline_compare.py; nothing in `afd/` imports them.
+#
+# openfe pulls matplotlib, which it imports without declaring.
+# openfe>=0.0.12
+# matplotlib>=3.8
+#
+# NOT INSTALLABLE HERE, and the reasons are worth keeping:
+#   featuretools  imports `pkg_resources`, removed in setuptools 81+. Needs a
+#                 setuptools downgrade, which is env churn for a build tool.
+#   autofeat      requires numpy<2 and pandas<3; this project runs numpy 2.5
+#                 and pandas 3.0, so installing it downgrades the two
+#                 libraries every measured number depends on.
+#   CAAFE, LLM-FE need an LLM API key and spend money -- same gate as item 10.

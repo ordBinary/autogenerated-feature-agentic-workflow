@@ -68,6 +68,20 @@ class LoopConfig:
     late_stage_threshold: float = 0.8  # fraction of eval budget consumed
     recalibrate_every: int = 5  # iterations between noise recalibration
     runs_dir: str = "runs"
+    # Score the holdout at the end of the run. True for every CLI run -- the
+    # holdout number is the point of a run.
+    #
+    # Set False in two cases. First, when something downstream will score the
+    # same holdout rows itself, and set it there rather than reading twice: a
+    # baseline comparison (DESIGN.md item 11) scores several arms on one holdout
+    # via `take_holdout_for`; letting the discovery run also score it would read
+    # the same rows twice per seed, which is invariant 1 broken across two
+    # objects instead of within one. Second, a FEASIBILITY run on a dataset with
+    # no pre-registered study yet: it reads the noise band, the wall-clock and
+    # the gate throughput to decide whether a study is affordable, and must not
+    # see a holdout delta -- seeing one would let the study's sample and budget
+    # be chosen to flatter it, the outer-loop selection PROTOCOL.md forbids.
+    score_holdout: bool = True
 
 
 @dataclass
@@ -80,6 +94,9 @@ class RunReport:
     stopped_because: str
     state: RunState
     noise_band: float = 0.0
+    # 95% bootstrap interval for the band. The bar is a measurement, not a
+    # constant -- see EvalHarness.calibrate_noise. Understates the spread.
+    noise_band_ci: tuple[float, float] = (0.0, 0.0)
     accepted: list[FeatureCandidate] = field(default_factory=list)
     holdout: dict[str, Any] = field(default_factory=dict)
     memory_stats: dict[str, Any] = field(default_factory=dict)
@@ -95,6 +112,7 @@ class RunReport:
             "stopped_because": self.stopped_because,
             "elapsed_seconds": round(self.elapsed, 1),
             "noise_band": self.noise_band,
+            "noise_band_ci": list(self.noise_band_ci),
             "n_accepted": len(self.accepted),
             "accepted": [
                 {
@@ -150,6 +168,7 @@ class Orchestrator:
             budget=budget or Budget(),
         )
         self.noise_band = 0.0
+        self.noise_band_ci = (0.0, 0.0)
         self._accepted_columns: dict[str, pl.Series] = {}
 
         # Screening sample, built once and shared by execution and leakage
@@ -172,7 +191,11 @@ class Orchestrator:
         # optional setup -- it is the first substantive step of the method.
         self.harness.baseline()
         self.noise_band = self.harness.calibrate_noise()
-        log.info("measured noise band: %.5f", self.noise_band)
+        self.noise_band_ci = self.harness.noise_band_ci
+        log.info(
+            "measured noise band: %.5f (95%% bootstrap %.5f-%.5f)",
+            self.noise_band, *self.noise_band_ci,
+        )
 
         stopped = ""
         critique = Critique()
@@ -362,6 +385,7 @@ class Orchestrator:
             stopped_because=stopped,
             state=self.state,
             noise_band=self.noise_band,
+            noise_band_ci=self.noise_band_ci,
             accepted=list(self.state.accepted),
             elapsed=elapsed,
         )
@@ -383,7 +407,11 @@ class Orchestrator:
         report.rejections = dict(counts)
 
         # The honest number. Scored once; the protocol enforces that.
-        if self.state.accepted:
+        if not self.config.score_holdout:
+            report.holdout = {
+                "note": "holdout scoring disabled; a caller scores these rows"
+            }
+        elif self.state.accepted:
             try:
                 report.holdout = self.harness.score_holdout(self.state.accepted)
             except Exception as e:
@@ -416,6 +444,7 @@ class Orchestrator:
             "budget": self.state.budget.__dict__,
             "loop_config": self.config.__dict__,
             "noise_band": self.noise_band,
+            "noise_band_ci": list(self.noise_band_ci),
         }
         for attr, key in (("protocol", "protocol"), ("config", "harness_config")):
             obj = getattr(self.harness, attr, None)

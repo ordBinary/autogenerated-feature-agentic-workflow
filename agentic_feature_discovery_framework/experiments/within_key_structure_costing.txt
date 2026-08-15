@@ -1,0 +1,17 @@
+
+==========================================================================
+STRUCTURE PRIOR, FREE COSTING (120 seeds x 30, oracle + 3 decoys)
+==========================================================================
+  arm             card_id ment   decoy ment  near-uniq share
+  control     7.28 +-  4.23        20.38          0.199
+  card        4.72 +-  2.83        13.67          0.093
+  struct     13.44 +-  6.00        12.00          0.146
+
+  card   vs control:  mention_sd_ratio 0.670  -> predicted holdout sd ratio 0.736  (bar <= 0.67)
+         ABOVE bar -> FREE KILL, do not spend the run
+
+  struct vs control:  mention_sd_ratio 1.418  -> predicted holdout sd ratio 1.356  (bar <= 0.67)
+         ABOVE bar -> FREE KILL, do not spend the run
+
+  concentration:  card_id 7.28 -> 13.44   decoys 20.38 -> 12.00
+  (item 8 failed by lifting decoys too; struct must not repeat that)

@@ -4,6 +4,55 @@ Read this first. It is loaded automatically into every session, and it exists
 so that a session with no memory of this project can continue the work without
 re-deriving it.
 
+## Your role
+
+**You are the outer loop.** This repository contains a feature-discovery
+framework. Your job is to improve it, not to run it for its own sake. A run is
+evidence about a change you made; it is not the work.
+
+- The framework's own loop — planner → harness → critic — is the **inner
+  loop**. It defends itself in code: the holdout is scored once and
+  `TemporalProtocol` raises on the second attempt, acceptance is judged against
+  a noise band measured per run, and the DSL cannot express target encoding
+  because no operation accepts the target as an argument.
+- **You** changing the framework and reading the results is the **outer loop**.
+  Nothing in the code constrains it. Running variants until one wins is
+  selection against the holdout, one level up, and no test will catch it —
+  every individual run was clean, which is exactly what makes it invisible.
+
+**`PROTOCOL.md` is the only guard on the outer loop. Read it before changing
+anything. It is not optional.**
+
+The uncomfortable part, stated here because it is easy to forget when the work
+is going well: outer-loop failures look like progress. A tuned experiment
+produces a pass. A well-chosen seed produces a headline number. Nothing looks
+wrong.
+
+## Where things live
+
+The folder layout does not separate the two loops — it grew, it was not
+designed. The split is by purpose, and you have to know it:
+
+| Path | Loop | What it is |
+|---|---|---|
+| `CLAUDE.md`, `PROTOCOL.md` (root) | outer | your orientation, and the rules you work under |
+| `agentic_feature_discovery_framework/DECISIONS.md` | outer | why decisions were made, and what was rejected |
+| `agentic_feature_discovery_framework/afd/` | **inner** | the framework itself — the thing being improved |
+| `agentic_feature_discovery_framework/tests/` | **inner** | tests of the framework |
+| `agentic_feature_discovery_framework/experiments/` | outer | your measurement work and its pre-registrations |
+| `agentic_feature_discovery_framework/DESIGN.md` | outer | your record of what those measurements found |
+
+**`experiments/` and `DESIGN.md` are outer-loop work sitting inside the
+framework folder. That is historical, not logical.** They are deliberately not
+moved: the experiments import `afd` by relative path and pytest is run from
+that directory, so relocating them breaks working code to buy a tidiness that
+fixes no actual problem. Know the split; do not reorganise for it.
+
+`PROTOCOL.md` sits at the root beside this file rather than in the framework
+folder, because it governs whoever changes the framework, not the framework.
+`DECISIONS.md` is the one inconsistency — it is outer-loop work at the
+framework level. Same reasoning as above: not worth a move.
+
 ## What this is
 
 A loop that invents features for transaction fraud data and refuses to believe
@@ -21,8 +70,11 @@ always the answer to "what should I do next".
 pip install -r requirements.txt
 python scripts/fetch_data.py          # no-op if data/raw/*.parquet is present
 cd agentic_feature_discovery_framework
-python -m pytest tests/ -q -p no:faulthandler    # expect 54 passed
+python -m pytest tests/ -q -p no:faulthandler    # expect 64 passed
 ```
+
+Run pytest from `agentic_feature_discovery_framework/`, not the repo root:
+collection fails from the root on import paths.
 
 **If this folder arrived as a zip, the data is already in it.** Check
 `data/raw/` for `train_transaction.parquet` (73 MB, 590,540 × 394) and
@@ -96,12 +148,25 @@ reasoning; this is the index.
    earlier row to aggregate. Filling it with a group statistic puts the leak
    straight back.
 
-## Where things are
+9. **Never quote a single run as a result.** A run's holdout delta is a draw
+   from a wide distribution: the oracle spreads 5-24× across seeds, and the
+   IEEE deployable gain has a standard deviation equal to its mean. What
+   decides a run is mostly whether the planner happens to find the group key
+   the signal lives in — measured at r = 0.91. Replicate across seeds and
+   report mean, sd and the sign count. Invariant 1 stops the loop fooling
+   itself; this one stops *you* fooling yourself one level up. See DESIGN.md
+   Part 3, "How stable is a single run?".
+
+## Inside the framework (the inner loop)
+
+Paths below are relative to `agentic_feature_discovery_framework/`.
 
 ```
 afd/
   contracts.py     shared dataclasses; the only vocabulary agents exchange
-  dsl.py           36 typed ops (26 causal), compiler, canonicaliser
+  dsl.py           41 typed ops (31 causal), compiler, canonicaliser
+                   5 of them are the bounded-lookback family, registered but
+                   WITHHELD from the default op set -- see item 9
   data/            schema inference, IEEE loader, planted-signal oracle
   validate/        AST allowlist, sandboxed execution, leakage detection
   evaluation/      purged time folds, single-use holdout, paired scorer
@@ -113,10 +178,33 @@ legacy/            the original skeleton, kept for reference. Do not extend.
 
 ## State of play
 
-**Working and measured.** On IEEE-CIS with `--ops causal`, 6 features accepted,
-holdout AUC +0.00568 with zero contaminated features. With `--ops all`
-(the convention in published work) +0.00794, but 4 of 8 features saw the
-holdout period.
+**THE ACCEPT GATE CHANGED ON 2026-08-07.** `noise_estimator` moved from
+`quantile` to `mean_plus_3sd`. The bar now admits 1 worthless feature in 32
+instead of 1 in 7, at a cost of 4.6% of expected recall on the oracle. Use
+`noise_estimator="quantile"` to reproduce a pre-change run; never mix the two
+in one comparison.
+
+**Current headline numbers, re-measured under the new gate (item 15):**
+
+| | Mean | sd | Positive | Accepted/run |
+|---|---:|---:|---:|---:|
+| IEEE causal, n=5 | **+0.00537** | 0.00549 | 4 / 5 | 3.40 |
+| Oracle plain, n=26 | **+0.03299** | 0.01642 | 26 / 26 | 5.96 |
+
+Zero contaminated features in both arms. **One of the five IEEE runs now accepts
+nothing** — that is a real outcome under the stricter bar and is counted as
+delta 0.0, not dropped. Neither arm differs resolvably from its pre-change value
+(t = 0.27 and −0.73), so the gate change did not measurably move the end-to-end
+result in either direction; what it clearly did was halve the accepted set on
+IEEE, 30 features to 17.
+
+**Working and measured, over five seeds.** On IEEE-CIS with `--ops causal`, the
+holdout AUC gain is **+0.00451 ± 0.00208**, positive in 5 of 5 runs (sign test
+p = 0.031) with **zero contaminated features in all five**. The direction is
+established; the magnitude is not — the sd equals the mean. The +0.00568 quoted
+before was one run, near the 80th percentile of that sample. With `--ops all`
++0.00794, but 4 of 8 features saw the holdout period; that figure is also a
+single run and its variance is unmeasured.
 
 **Not yet run: the LLM arm.** `LLMPlanner` is written and wired but has never
 executed. It needs `pip install anthropic` and an API key. The control arm
@@ -124,10 +212,152 @@ executed. It needs `pip install anthropic` and an API key. The control arm
 so the only defensible claim — *LLM planning beats random type-correct sampling
 at equal evaluation budget* — stays falsifiable.
 
-**Recommended next step**, per the project owner's direction: change the metric
-from AUC to precision at a fixed review capacity. At a 3.5% positive rate no
-fraud team reviews every alert, so AUC rewards features that do not help. Do
-this *before* running the LLM arm, because it changes which features look good.
+**Done and rejected: precision at a fixed review capacity.** It is measured on
+every fit at 0.5/1/2% and reported beside AUC, and `--metric precision` works.
+It cannot drive the accept gate: its noise band is wider than the effects it
+judges, on the oracle and on IEEE-CIS both. The gate stays on AUC. The question
+behind the idea — does AUC credit ranking no one acts on? — is still open,
+because the measurement is not precise enough to answer it.
+
+**Item 12: two named fixes dead on arithmetic, the third survives a free audit
+as a small effect.** An expected-cost function at a fixed cut is an affine map of
+precision@k, so snr is identical for every benefit/cost pair (deviation
+1.3e-13). "Raise n_seeds for the precision reading only, since scoring is free"
+is false: scoring is free, `n_seeds` buys fits. **The third — averaging precision
+over capacities — was expected to die the same way (nested prefixes → high
+correlation → inert) and did NOT** (`experiments/precision_averaging_audit.py`,
+free, 3902 recorded oracle features). The gate reads the capacity *deltas*, which
+correlate at only rho=0.20, so averaging cuts the per-fold sd 32%. But it lifts
+signal snr +22% and near-null +15%, a net separation gain of only **~6%** —
+real, not inert, but small against a band wider than the effect. Whether 6%
+suffices needs a pre-registered band measurement on null fits (bar first); not
+run. **Do not substitute repairs for the dead two** — the obvious ones were
+thought of after seeing which the arithmetic killed, so they need their own
+pre-registration. The question under item 12 — does AUC credit ranking no one
+acts on? — survives all three.
+
+**Done and unresolved: item 8, a cardinality-aware prior over group keys.**
+Built, pre-registered, run at 26 seeds per arm against decoy keys. sd ratio
+0.829 against a bar of 0.67 (p = 0.18) — no pass, and not a refutation either.
+The prior finds the *class* of useful keys but moves budget onto decoys of the
+same cardinality, so it dilutes rather than concentrates. `--key-prior` is in
+the code, off by default. It was not re-tuned: one shot per pre-registration.
+
+Two results outlive it. The r = 0.91 key-selection model made a correct advance
+prediction (0.801 predicted, 0.829 observed), so it survives intervention and
+not just observation — future sampler changes can be costed from a free
+proposal-level measurement before spending any runs. And the oracle variance is
+now measured at n = 26 rather than n = 5.
+
+**Done 2026-08-15: item 8 successor (within-key-structure prior) — built,
+free-costed, KILLED, no fits spent.** The successor ranks keys by shape plus a
+target-free within-key structure statistic (null-adjusted ICC — raw ICC is
+cardinality-confounded and was corrected mid-build, see DESIGN.md). It is in the
+planner as `key_structure` + `structure_beta=4.0`, off by default, control path
+bit-for-bit unchanged, 4 new tests. The free proposal-level costing (the same
+predictor that costed item 8) at β=4.0: the prior **concentrates budget on
+`card_id`** (mentions 7.28→13.44) and **cuts decoys** (20.38→12.00) — the
+discrimination item 8 lacked — but **raises** the between-seed sd (4.23→6.00),
+predicted holdout sd ratio **1.356** against the ≤0.67 bar. A multiplicative
+reweight lifts mean and variance together, so it fails item 8's sd endpoint.
+Free kill, decided by the written-first bar, second free-costing win this session
+after item 11 IEEE. Cost of the additive form measured: near-unique share worse
+than cardinality-only (0.146 vs 0.093). No successor named.
+
+**Done 2026-08-07: items 5, 6 and 7 — and all three had a false premise.** The
+pattern is worth knowing before you pick up the next item, because it recurred
+three times in one session:
+
+- **Item 6, recovery metric.** Fixed properly (rank correlation, one-to-one
+  bipartite matching) and it changes no number: value and string matching agree
+  on all four recorded runs. The stated reason for the item — that `mean_by`
+  and `ratio_to_mean_by` on the same key are "the same mechanism" — is false at
+  |rho| = 0.001.
+- **Item 5, screening on 50k vs evaluating on 120k.** Real and negligible:
+  1.5% of `CONSTANT` rejections on the oracle, a *net* one candidate in 881 on
+  IEEE. A full-size screen costs +9% wall-clock. On IEEE the item's stated
+  mechanism is also wrong — the affected features are `round_to(V…)` terms
+  caught by non-stationarity in a time-contiguous slice, not group keys.
+  `execute_sample_rows` stays at 50k.
+- **Item 7, the noise band.** The one with real content. The bar has CV 0.21
+  and **admits 14.6% of held-out nulls** — "0.95 quantile" names the estimator,
+  not the false-accept rate. The band now reports its own interval; the
+  estimator was deliberately *not* changed, because the numbers that would
+  justify changing it were measured on the oracle and have been read. That is
+  item 13.
+
+**Done 2026-08-08: the fold count, and a near miss on the outer loop.** More
+folds lower the bar (0.782×) and raise oracle recall 0.792 → 0.890 at 2× the
+fits (item 17), but the gain is not free — the null distribution gets
+heavier-tailed and the false-accept rate rises 0.0448 → 0.0580 (item 18).
+`n_folds` **stays at 3**.
+
+Then item 19 was opened to "re-decide with a relative rule and more seeds". Item
+18 had pre-registered two constraints; the absolute one failed and **the
+relative one passed**. So that successor was the failed rule dropped and the
+passing one kept, with the verdict fixed before any seed was spent. **It is
+deferred, not costed** — see item 19 and PROTOCOL.md Rule 7. Do not run it
+without owner sign-off or an endpoint chosen before the result.
+
+**Done 2026-08-08: item 9, bounded-lookback ops — built, measured, withheld.**
+Five rolling-window ops are in `afd/dsl.py` and are kept OUT of the default op
+set by `exclude_ops=WINDOW_OPS` in the CLI; adopting them is deleting one line.
+At proposal level over 60 seeds the five-signal hit rate moved 0.357 → 0.383,
+t = 1.05 against a bar of 2 — unresolved. Dilution of the existing signals is
+undetectable (ratio 0.972); what binds is that 14% of proposals reach the
+family and scatter over 27.9 distinct forms per run, because each op carries a
+four-value window size. **n = 60 was chosen because proposals are free, not
+from a power calculation; the effect needs 218.** Cheap does not mean
+sufficient.
+
+**In progress 2026-08-08: item 11, the first external baseline.** OpenFE is
+installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each blocked
+for a different reason (see item 11 for the matrix). The holdout now serves a
+**declared arm set** — `take_holdout_for(arms)` plus `confirm_arms` — because
+the old guard did not stop the real failure: score afd, read the number, then
+add OpenFE with a fresh protocol object. If `experiments/baseline_compare.json`
+exists but DESIGN.md has no result section, the run did not finish; the
+pre-registration is `453e94b` and one shot means it is not re-run with a
+different rule.
+
+**Read the items sceptically.** Several were written from a plausible mechanism
+rather than a measurement, and the cheap check usually costs minutes. Measure
+the premise before building the fix.
+
+**Done 2026-08-10: item 10, the agentic LLM arm — and it needs no API key.**
+The owner directed it and identified that the LLM planner was always meant to be
+an **agent in the loop**, not an `anthropic` API client. `AgentBridgeClient`
+wires the agent as the `client` LLMPlanner already accepts: the framework writes
+each prompt to a file and blocks, a cold sub-agent fulfils it from the file
+alone, the orchestrating session routes without ever reading a prompt or a
+proposal. Six oracle seeds (100-105), both arms at equal budget:
+
+| | Mean | sd | Recovery | Positive |
+|---|---:|---:|---:|---:|
+| control (random) | +0.01359 | 0.01470 | 0.208 | — |
+| **llm (agentic)** | **+0.05321** | 0.00765 | 0.750 | **6/6** |
+
+Paired +0.03962, se 0.00630, **t = 6.29 → LLM beats control**, resolved at n=6
+because the effect is large. Says nothing about IEEE (training-data
+contamination) or a deployment budget. The within-arm observation stands:
+control's gain correlates 0.89 with its feature count, the LLM's does not.
+
+**Done 2026-08-15: item 10 matched-k follow-up — the advantage is per-feature
+quality, not count.** Pre-registered (`experiments/matched_k_holdout_prereg.md`,
+runner committed before any number), fresh seeds 200–211, config identical to
+item 10, four arms on one holdout per seed, matched by construction
+(`accepted_llm[:k_control]` in acceptance order). **At equal k the LLM still
+wins: paired `llm_matched − control` +0.02574, se 0.00664, t = 3.88, 11/12** —
+so the item-10 edge is NOT explained by feature count. The sharpest number:
+`llm_matched` +0.05053 at k̄ 4.83 vs `llm_full` +0.05353 at k̄ 20.83 — **the
+LLM's first ~5 accepts carry ~94% of its gain**; the other 16 add +0.003. This
+does not retract the 0.89 within-arm observation (it stands); it resolves the
+matched contrast the dev-fold test could not. A side observation, recorded not
+acted on: control's holdout gain (sd 0.017, 2× the LLM's) collapses on low-k
+seeds — gate-admitted, validation-overfit features delivering ~0 on the holdout,
+seen end-to-end for the first time. **Seeds 200–211's holdout is now spent.** The
+LLM-arm pre-reg `5b90654` was still Claude-written, not owner-reviewed — worth
+the owner's eyes.
 
 ## Direction
 
@@ -139,9 +369,31 @@ Domain knowledge in the op set and planner prompt is wanted. The line to hold:
   dataset. IEEE-CIS solutions are public, so hard-coding known-good features
   turns discovery into recitation and destroys the research claim.
 
-A second fraud dataset (PaySim, Sparkov) is on the list for the same reason:
-without one, this risks being an IEEE-CIS script that calls itself a fraud
-framework.
+**Done 2026-08-10: PaySim is the second fraud dataset.** `--dataset paysim`
+loads it through `afd/data/paysim.py`; the 471 MB CSV is gitignored under
+`data/raw/` and caches to parquet on first load. It is deliberately unlike
+IEEE — mobile-money transfers, not card purchases; the signal is balance
+errors, not card-history aggregation; fraud is ~0.13% and only in TRANSFER and
+CASH_OUT. Two things it forced into the framework, both general improvements:
+`--purge-seconds` (PaySim's time grain is 1 hour, so the 1-day default purge is
+wrong for it), and the discovery that its dense early steps need a ~1M-row
+sample for the temporal folds to have enough distinct time values. See
+DESIGN.md "PaySim". A third fraud dataset (Sparkov) would still add value, but
+the single-dataset threat is now lifted.
+
+**Done 2026-08-15: PaySim feasibility, no holdout spent — a discovery study is
+premature.** `--no-holdout` was added (suppresses final scoring; reports the
+band, wall-clock and gate throughput) so a dataset can be probed without seeing
+a holdout delta that a later study could be tuned to flatter. On PaySim at 1.06M
+rows the band is **0.00385** (tighter than IEEE's ~0.005, so resolution is fine)
+and a run costs ~18.5 min, but **0 of 72 causal proposals cleared the gate**:
+the best reachable feature is +0.00216, 56% of the band. The signal is real
+(21/26 evaluated features positive) but too weak, because the mule aggregation on
+`nameDest` is starved at the 50k screen and the balance-error arithmetic is
+redundant with the raw balances in `paysim-core`. The fix is a study-design
+change (screen the aggregations on more rows, or a base set without the raw
+balances), argued in a pre-registration — not a knob turned until PaySim
+accepts. See DESIGN.md "PaySim feasibility check".
 
 ## Working style the owner has asked for
 

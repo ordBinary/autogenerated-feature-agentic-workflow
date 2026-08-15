@@ -236,6 +236,61 @@ _reg(Op("cum_count_by", (CAT,), NUM,
         doc="How many earlier events this key already had. Unlike count_by "
             "this is causal and safe under a rolling deployment."))
 
+# -- bounded lookback (rolling windows) --------------------------------------
+#
+# The causal aggregates above expand: they see every earlier row of the key.
+# These see the previous k and no more. In fraud that is the whole point of a
+# velocity feature -- a card with two years of quiet history and four charges
+# in ninety seconds has an unremarkable expanding mean and a violent recent
+# one, and the expanding form averages the burst away.
+#
+# EVERY ONE OF THESE SHIFTS BY ONE ROW WITHIN THE KEY BEFORE THE WINDOW OPENS.
+# A rolling window is the easiest place in this language to put a leak back,
+# because an inclusive or centred window reads as correct and is not. The
+# shift(1) is what makes the statistic strictly historical; `min_samples=1`
+# then keeps a short history usable rather than null, while the first row of
+# each key stays null because there is nothing to shift into it (invariant 8).
+#
+# Windows are by ROW COUNT, not by elapsed time. Time-bounded windows ("this
+# card's last 24 hours") need a group_by-rolling join, which does not exist in
+# the `over()` expression form the compiler emits. `wspan_by` recovers most of
+# what they offer from the other side: it measures the time the last k events
+# took, so a burst shows up as a small span.
+
+
+def _wshift(x: pl.Expr, g: pl.Expr) -> pl.Expr:
+    return x.shift(1).over(g)
+
+
+_reg(Op("wmean_by", (NUM, CAT, CONST), NUM,
+        lambda x, g, k: _wshift(x, g).rolling_mean(int(k), min_samples=1).over(g),
+        cost=6, temporal=True,
+        doc="Mean of x over this key's previous k rows. Bounded form of "
+            "cmean_by: recent behaviour, not lifetime behaviour."))
+_reg(Op("wstd_by", (NUM, CAT, CONST), NUM,
+        lambda x, g, k: _wshift(x, g).rolling_std(int(k), min_samples=2).over(g),
+        cost=7, temporal=True,
+        doc="Standard deviation of x over this key's previous k rows."))
+_reg(Op("wmax_by", (NUM, CAT, CONST), NUM,
+        lambda x, g, k: _wshift(x, g).rolling_max(int(k), min_samples=1).over(g),
+        cost=6, temporal=True,
+        doc="Largest x among this key's previous k rows."))
+_reg(Op("wratio_to_mean_by", (NUM, CAT, CONST), NUM,
+        lambda x, g, k: _safe_div(
+            x, _wshift(x, g).rolling_mean(int(k), min_samples=1).over(g)),
+        cost=6, temporal=True,
+        doc="This charge against the key's last k charges. The deployable, "
+            "burst-sensitive form of 'this is 8x normal for this card'."))
+_reg(Op("wspan_by", (TIME, CAT, CONST), NUM,
+        lambda t, g, k: t - _wshift(t, g).rolling_min(int(k), min_samples=1).over(g),
+        cost=6, temporal=True,
+        doc="Seconds spanned by this key's previous k events. A short span is "
+            "a burst -- k transactions on one card in a couple of minutes."))
+
+WINDOW_OPS = frozenset(
+    {"wmean_by", "wstd_by", "wmax_by", "wratio_to_mean_by", "wspan_by"}
+)
+
 # -- datetime ---------------------------------------------------------------
 # IEEE-CIS TransactionDT is seconds from an arbitrary epoch, so these are
 # arithmetic rather than calendar operations.
@@ -343,7 +398,17 @@ class Compiler:
                 raise CompileError(
                     f"{name} takes {op.arity} args, got {len(node.args)}"
                 )
-            args = [self._node(a) for a in node.args]
+            # CONST arguments are passed as plain Python numbers, not as
+            # `pl.lit`. Arithmetic ops do not care, but the rolling-window ops
+            # need a real int for their window size -- polars will not take an
+            # Expr there.
+            args = [
+                a.value
+                if (i < len(op.arg_kinds) and op.arg_kinds[i] == CONST
+                    and isinstance(a, ast.Constant))
+                else self._node(a)
+                for i, a in enumerate(node.args)
+            ]
             try:
                 return op.build(*args)
             except Exception as e:  # pragma: no cover - registry bug
