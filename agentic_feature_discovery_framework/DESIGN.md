@@ -1490,11 +1490,37 @@ measured at 6, 18 and 36 fits for n_seeds of 1, 3 and 6, a flat 6 fits per seed.
 Fits are the scarce resource, so this fix costs the thing the whole exercise is
 trying to save.
 
-### Fix 1 — averaging over capacities — survives
+### Fix 1 — averaging over capacities — survives the arithmetic, small effect
 
 Averaging precision over a range of capacities is not an affine map of precision
-at any one of them, so it can move snr. Whether it moves it **enough** is
-empirical and costs fits. Untried.
+at any one of them, so it can move snr. Whether it moves it **enough** was
+expected to cost fits — but most of it is readable off disk, because every
+harness fit already stored precision@{0.5,1,2}pct per fold
+(`experiments/precision_averaging_audit.py`, free, 3902 oracle features).
+
+**The expectation going in was wrong, and cheaply so.** The three capacities are
+nested prefixes of one ranking, so the LEVELS are highly correlated and averaging
+them looked inert — the family the other two fixes died in. But the gate reads
+the DELTAS, and a feature reshuffles which rows sit at each cut differently, so
+the per-fold delta correlation is only **rho = 0.20**. Averaging three
+weakly-correlated estimators cuts the per-fold sd by **32%**, not a few percent.
+So arithmetic does not kill this fix.
+
+**But the sd cut is not the gate.** A gate improves only if signal/noise
+separation improves, and averaging lifts both. On the recorded features the
+median precision@1pct snr rises **+22%** on the 700 accepted (signal) features
+and **+15%** on the 3202 rejected (near-null) ones — so the net separation
+improves only **~6%** (signal-to-null snr ratio 1.63 → 1.74). The effect is
+real, not inert, but small: item 12's standing verdict is that the precision band
+is *wider than the effect it judges*, and a 6% separation gain is unlikely to
+close a multiplicative gap. Whether 6% is enough is exactly what a pre-registered
+band measurement on null fits would settle — with the bar written first. **Not
+run here:** it costs fits and belongs to a fresh session, and this reading was a
+free audit, not a pre-registration.
+
+So item 12 does **not** close three-for-three. Two fixes are refuted on
+arithmetic; the third survives the free audit as a small effect of unresolved
+sufficiency.
 
 ### What this does not license
 
@@ -1854,8 +1880,14 @@ independent review agent.
     * ~~raise n_seeds for the precision reading only, since scoring is free
       once the fit exists~~ — **false premise.** Scoring is free; `n_seeds`
       buys fits, exactly linearly, and fits are the scarce resource.
-    * **average precision over a range of capacities** — survives, untried,
-      and costs fits to test.
+    * **average precision over a range of capacities** — **survives the free
+      audit, small effect** (`experiments/precision_averaging_audit.py`). The
+      capacity *deltas* correlate at only rho = 0.20 (not the high value nesting
+      suggested), so averaging cuts the per-fold sd 32% — but it lifts signal snr
+      +22% and near-null +15%, a net separation gain of ~6%. Not inert, but small
+      against a band wider than the effect. Whether 6% suffices needs a
+      pre-registered band measurement on null fits, bar written first; not run
+      here.
 
     Do not tune the capacity until one of these passes the oracle — picking the
     k that makes the gate look good is the outer-loop version of the selection

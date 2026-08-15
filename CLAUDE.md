@@ -219,14 +219,22 @@ judges, on the oracle and on IEEE-CIS both. The gate stays on AUC. The question
 behind the idea — does AUC credit ranking no one acts on? — is still open,
 because the measurement is not precise enough to answer it.
 
-**Two of item 12's three named fixes are now dead on arithmetic, at no cost in
-fits.** An expected-cost function at a fixed cut is an affine map of
+**Item 12: two named fixes dead on arithmetic, the third survives a free audit
+as a small effect.** An expected-cost function at a fixed cut is an affine map of
 precision@k, so snr is identical for every benefit/cost pair (deviation
 1.3e-13). "Raise n_seeds for the precision reading only, since scoring is free"
-is false: scoring is free, `n_seeds` buys fits. Only averaging over a range of
-capacities survives, untried. **Do not substitute repairs for the dead two** —
-the obvious ones were thought of after seeing which candidates the arithmetic
-killed, so they need their own pre-registration.
+is false: scoring is free, `n_seeds` buys fits. **The third — averaging precision
+over capacities — was expected to die the same way (nested prefixes → high
+correlation → inert) and did NOT** (`experiments/precision_averaging_audit.py`,
+free, 3902 recorded oracle features). The gate reads the capacity *deltas*, which
+correlate at only rho=0.20, so averaging cuts the per-fold sd 32%. But it lifts
+signal snr +22% and near-null +15%, a net separation gain of only **~6%** —
+real, not inert, but small against a band wider than the effect. Whether 6%
+suffices needs a pre-registered band measurement on null fits (bar first); not
+run. **Do not substitute repairs for the dead two** — the obvious ones were
+thought of after seeing which the arithmetic killed, so they need their own
+pre-registration. The question under item 12 — does AUC credit ranking no one
+acts on? — survives all three.
 
 **Done and unresolved: item 8, a cardinality-aware prior over group keys.**
 Built, pre-registered, run at 26 seeds per arm against decoy keys. sd ratio
