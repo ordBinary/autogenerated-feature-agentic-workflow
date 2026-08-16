@@ -2196,6 +2196,36 @@ Two earlier "disclosures" in this section were themselves wrong and are correcte
 - Seed 303's re-run: it was the **domain** arm that re-issued fresh prompts, not
   the generic arm — the earlier disclosure had the arms backwards.
 
+**CORRECTED RE-RUN (v2, 2026-08-17): with independent arms, domain guidance makes
+NO measurable difference — UNRESOLVED, as pre-registered.**
+`experiments/domain_arm_v2_prereg.md`, fresh seeds 312–323, per-arm stores (the
+fix), same budget and blinding, `domain_arm_v2.json`. The fix was verified live:
+the domain arm's first prompt showed **0 candidates on record**, not the generic
+arm's accepts.
+
+| run | generic | domain | paired domain−generic | t | recovery gen / dom |
+|---|---:|---:|---:|---:|---|
+| v1 (shared store) | +0.05562 | +0.03928 | −0.01634 | **−16.55** | 0.81 / 0.35 |
+| **v2 (independent)** | +0.05682 | +0.05680 | **−0.00001** | **−0.05** | 0.77 / 0.81 |
+
+The two arms are statistically indistinguishable (t = −0.05, 5/12 positive), and
+the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
+
+- **The v1 "domain guidance hurts, t = −16.55" was entirely a shared-memory
+  artifact.** The corrected effect is zero.
+- **The v1 interpretations built on it are also withdrawn** — the
+  "over-elaboration mechanism" and the "oracle is a poor referee for breadth"
+  claim. There is no breadth penalty; the domain arm is not handicapped once it
+  is not forbidden from the generic arm's accepts.
+- **The honest answer to the owner's question:** on this oracle, general fraud
+  domain guidance in the prompt is **neutral** — it neither helps nor hurts the
+  LLM planner at equal budget. This was the pre-registered *expected* outcome,
+  since both arms are already the strong LLM planner and the guidance's general
+  principles largely restate what that planner already does. Whether the guidance
+  helps on data whose true signals are richer than the oracle's four remains
+  unmeasurable with the available venues (IEEE training-contaminated, PaySim
+  disqualified by the text). One shot; not re-run.
+
 ## The actual experiment
 
 10. **Run the LLM arm** against the control arm at equal evaluation budget.

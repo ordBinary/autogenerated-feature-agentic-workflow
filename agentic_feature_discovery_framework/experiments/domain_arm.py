@@ -131,6 +131,9 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--rows", type=int, default=ROWS)
     p.add_argument("--seed", type=int, help="run one seed")
+    p.add_argument("--seed-base", type=int, default=SEED_BASE,
+                   help="first seed of the batch; the corrected v2 run uses 312 "
+                        "because 300-311's holdout is spent on the retracted run.")
     p.add_argument("--out", default="experiments/domain_arm.json")
     p.add_argument("--score-only", action="store_true")
     args = p.parse_args()
@@ -148,7 +151,7 @@ def main() -> int:
 
     if not args.score_only:
         seeds = [args.seed] if args.seed is not None else [
-            SEED_BASE + i for i in range(N_SEEDS)]
+            args.seed_base + i for i in range(N_SEEDS)]
         for seed in seeds:
             if seed in done:
                 continue
