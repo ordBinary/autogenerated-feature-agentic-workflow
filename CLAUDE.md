@@ -357,6 +357,17 @@ is not stable / set-iteration ordering" claim was FALSE (rendering is
 byte-identical across processes; verified), and seed 303's re-run re-issued the
 DOMAIN arm's prompts, not the generic arm's. See DESIGN.md item 9 result.
 
+**CORRECTED v2 2026-08-17 (owner ran it): domain guidance is NEUTRAL — UNRESOLVED,
+as pre-registered.** Fresh seeds 312–323, per-arm stores (`domain_arm_v2.json`,
+`domain_arm_v2_prereg.md`). generic +0.05682, domain +0.05680, paired **−0.00001,
+t = −0.05, 5/12**; recovery generic 0.771 / domain 0.812 (level, not the confounded
+0.35). The fix was verified live: the domain arm's first prompt showed 0 candidates
+on record. So the v1 "domain hurts, t=−16.55" was 100% a shared-store artifact; the
+"over-elaboration" and "oracle poor referee for breadth" interpretations are also
+withdrawn. **Honest answer to the owner's question: on the oracle, general fraud
+guidance in the prompt neither helps nor hurts the strong LLM planner at equal
+budget.** Generalization to richer real data stays unmeasurable (IEEE/PaySim out).
+
 **In progress 2026-08-08: item 11, the first external baseline.** OpenFE is
 installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each blocked
 for a different reason (see item 11 for the matrix). The holdout now serves a
