@@ -167,7 +167,15 @@ class AgentBridgeClient:
         return rf.read_text()
 
 
-def _accepted_exprs(frame, spec, y, seed, planner, token):
+def _accepted_exprs(frame, spec, y, seed, planner, token, *, arm):
+    """Run one arm to its accepted set.
+
+    `arm` is REQUIRED and goes into the memory-store path. Without it, two arms
+    of the same seed shared one MemoryStore and the arm that ran second was
+    forbidden from re-proposing the first arm's accepts -- a confound that
+    invalidated the domain-arm comparison (DESIGN.md item 9 result, retracted).
+    Each arm gets its own store, restoring the independence invariant 7 protects.
+    """
     from afd.agents.critic import RuleCritic
     from afd.contracts import Budget
     from afd.evaluation.harness import EvalHarness, HarnessConfig
@@ -182,7 +190,7 @@ def _accepted_exprs(frame, spec, y, seed, planner, token):
     )
     orch = Orchestrator(
         frame=frame, spec=spec, harness=harness,
-        store=MemoryStore(f"runs/llm_arm/{token}/mem_{seed}"),
+        store=MemoryStore(f"runs/llm_arm/{token}/mem_{seed}_{arm}"),
         planner=planner, critic=RuleCritic(),
         budget=Budget(max_iterations=ITERATIONS, max_evaluations=EVALUATIONS),
         config=LoopConfig(score_holdout=False, runs_dir="runs/llm_arm",
@@ -210,7 +218,7 @@ def run_seed(seed: int, args) -> dict:
         "control": TemplatePlanner(seed=seed, exclude_ops=WINDOW_OPS),
         "llm": LLMPlanner(client=AgentBridgeClient(IO_ROOT / f"seed_{seed}")),
     }
-    exprs = {arm: _accepted_exprs(frame, spec, y, seed, planners[arm], token)
+    exprs = {arm: _accepted_exprs(frame, spec, y, seed, planners[arm], token, arm=arm)
              for arm in ARMS}
 
     proto = TemporalProtocol(n_folds=3, seed=seed)

@@ -2136,58 +2136,65 @@ answer — the text is **disqualified from refereeing PaySim.** IEEE is out too
 saw, is the one clean venue. The cold-author guarantee protects the oracle
 measurement; it does not survive a referee who has read both text and answer.
 
-**RESULT 2026-08-16: domain guidance HURTS on the oracle, decisively — H1
-refuted.** Owner started the run; 12 seeds (300–311), generic vs domain at item
-10's budget, one holdout each.
+**RESULT 2026-08-16 — RETRACTED 2026-08-17: the run is CONFOUNDED and its
+conclusion is withdrawn.** What the 12-seed run (300–311) measured:
 
 | arm | holdout gain over base | planted-signal recovery | features accepted |
 |---|---:|---:|---:|
-| generic (`domain_guidance=""`) | **+0.05562 ± 0.00795** | **0.812** | 20.6 |
+| generic (`domain_guidance=""`) | +0.05562 ± 0.00795 | 0.812 | 20.6 |
 | domain | +0.03928 ± 0.00750 | 0.354 | 13.1 |
 
-Paired `domain − generic` **−0.01634, se 0.00099, t = −16.55, 0/12 positive.** The
-losing condition was |t| < 2; this is far past it in the wrong direction, so the
-pre-registered verdict is **generic beats domain** — general fraud guidance in the
-prompt makes the planner *worse* at equal budget.
+Paired `domain − generic` −0.01634, t = −16.55, 0/12. Written up first as "domain
+guidance hurts, H1 refuted", with an over-elaboration mechanism. **That
+conclusion does not hold, because the two arms were not independent.**
 
-**Recovery is the finding, and the mechanism is measured not inferred.** The
-generic arm recovers 81% of the four planted signals; the domain arm 35%. The
-accepted expressions say why (`exprs_*` in `domain_arm.json`, all 12 seeds): the
-guidance induces **over-elaboration**. Generic proposes the plain planted forms —
-`cratio_to_mean_by(TransactionAmt, card_id)`,
-`time_since_prev_by(TransactionDT, card_id)` — at mean nesting 1.27. Domain, told
-to aggregate over entity keys and rolling windows and fan-out, proposes composite
-keys (`combine(card_id, ProductCD)`), windowed forms (`wmean_by(…, 20)`) and
-deviation compositions at mean nesting 1.81 — *right op families, wrong specific
-form*: it references the planted ops slightly MORE (38% vs 26% of accepts) yet
-reconstructs the planted expressions far less, because it wraps them in composite
-keys and windows the oracle does not plant. Elaborate features also clear the gate
-less often, hence 13 accepts vs 21.
+**The confound.** `experiments/llm_arm.py::_accepted_exprs` builds the memory
+store from a `token` computed **once per seed** and passes it to **both arms**, so
+generic and domain **share one `MemoryStore`** and run in sequence (generic
+first). The store is the planner's "already tried — do NOT propose these again"
+list. So the domain arm ran *second, forbidden from re-proposing every feature the
+generic arm had just accepted* — including the plain planted-signal winners
+(`cratio_to_mean_by(TransactionAmt, card_id)` and friends). It is confirmed in the
+prompt files: `seed_303/ce55e61d….prompt` is the domain arm's first iteration and
+its DO-NOT-PROPOSE list already contains the generic arm's accepts.
 
-**The scope sentence, because "domain knowledge hurts the planner" would
-over-apply.** The guidance is *good fraud practice* — composite keys, velocity
-windows and fan-out are real signals in real fraud. It loses here because **the
-oracle's planted signals are deliberately simple** (bare `card_id` keys), so
-breadth and elaboration are penalised against a narrow, known target. The
-experiment refutes H1 **on this oracle**; whether the same guidance helps on data
-whose true signals are as rich as the guidance assumes is **exactly what the
-available venues cannot measure** — IEEE (training contamination) and PaySim (the
-text names its mechanisms) are both disqualified. So this is a finding about the
-oracle as much as about domain knowledge: **the oracle is clean for *authorship*
-contamination but a poor referee for *breadth*, because it rewards only the
-handful of forms it plants.** That limit is worth carrying independent of this
-item.
+**The arithmetic that decides retract vs caveat** (`/tmp` scratch, no fits, on
+`domain_arm.json`). Of the domain arm's 31 recovery misses across 12 seeds, **22
+(71%) are signals the generic arm had already claimed** — exactly the ones the
+shared store forbade — and the other 9 are signals *both* arms missed (shared
+difficulty, not a guidance harm). The domain arm **never out-recovers generic on
+any seed.** So there is **no clean evidence that the guidance itself lowered
+recovery**: the domain<generic gap is substantially the order/forbid artifact, and
+the "over-elaboration" story was largely the domain arm being pushed off the
+simple forms the generic arm had claimed. The holdout-gain gap is driven by the
+same mechanism. **Verdict withdrawn.** H1 is neither supported nor refuted here;
+the experiment cannot separate guidance from arm order.
 
-Two disclosures, neither of which changes the result (0/12, t = −16.55):
-- **Seed 303 was re-run after a mid-run crash.** Its generic arm was re-proposed
-  from fresh prompts while its domain arm reused cached responses; seed 303 had
-  never been scored, so the one-shot rule holds, but the two arms of that one seed
-  came from different prompt instances. Its diff (−0.0148) sits in the middle of
-  the pack.
-- **Prompt hashing is not stable across processes** (set-iteration ordering in the
-  op/schema rendering), so `AgentBridgeClient` response caching does not survive a
-  restart — the re-run re-issued prompts rather than reusing the cache. A latent
-  cost for any long agentic run; worth fixing before the next one.
+**What is NOT retracted, and why the damage is bounded.** Item 10 and the
+matched-k follow-up use the same shared-store `_accepted_exprs`, but their first
+arm is the **control `TemplatePlanner`, which IGNORES the memory digest** (random
+type-correct sampling — its documented asymmetry). So control-first writes to the
+store but reads nothing, and the LLM arm second is forbidden only from control's
+*random* accepts — a mild handicap in the direction that makes the LLM's win
+**conservative**, not inflated. Those results stand; this is a recorded note on
+them, not a retraction. The order effect bites **only** where both arms read the
+digest, which is the domain arm alone — that contrast is the whole finding.
+
+**The fix** (done): `_accepted_exprs` now takes a per-arm store tag so each arm
+gets an isolated `MemoryStore`, restoring the independence invariant 7 protects.
+A corrected re-run is a fresh pre-registration and another 48-prompt marathon — 
+**not run; needs owner sign-off.**
+
+Two earlier "disclosures" in this section were themselves wrong and are corrected:
+- The claim **"prompt hashing is not stable across processes (set-iteration
+  ordering)" was FALSE.** Verified: prompt rendering is byte-identical across
+  `PYTHONHASHSEED` (`op_summary` is sorted, the schema is list-ordered), and the
+  memory digest is byte-identical across processes given the same store. The
+  re-run's "new" prompts were **genuinely different prompts** — diffing the files
+  shows the generic arm's prompts were reused from cache and only the domain arm's
+  later iteration differed (different memory state). There is no rendering bug.
+- Seed 303's re-run: it was the **domain** arm that re-issued fresh prompts, not
+  the generic arm — the earlier disclosure had the arms backwards.
 
 ## The actual experiment
 

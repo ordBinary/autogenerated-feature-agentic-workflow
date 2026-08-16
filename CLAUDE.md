@@ -338,22 +338,24 @@ placed verbatim; that provenance is the validity claim. `domain_arm.py` +
 text is disqualified from refereeing PaySim (and IEEE is out for training-data
 contamination). Owner reviews the pre-reg, then starts the 12-seed × 2-arm run.
 
-**RESULT 2026-08-16: domain guidance HURTS on the oracle — H1 refuted, decisively.**
-Owner ran it. generic +0.05562, domain +0.03928, paired **−0.01634, t = −16.55,
-0/12** (losing condition was |t|<2). The finding is the recovery collapse: generic
-recovers 0.812 of the four planted signals, domain 0.354. Measured mechanism (not
-inferred): the guidance induces **over-elaboration** — composite keys
-(`combine(card_id, ProductCD)`), windows, deviation compositions, nesting 1.27 →
-1.81 — so it references the planted ops MORE but reconstructs the plain planted
-forms LESS, and clears the gate less (13 vs 21 accepts). **Scope, to stop
-over-applying it:** the guidance is good fraud practice; it loses because the
-oracle's planted signals are deliberately SIMPLE (bare `card_id` keys), so the
-oracle is a poor referee for breadth — whether the guidance helps on genuinely
-rich data is unmeasurable here (IEEE/PaySim both disqualified). Two disclosures:
-seed 303 was re-run after a crash (its two arms came from different prompt
-instances; changes nothing at 0/12), and **prompt hashing is not stable across
-processes** (set-iteration ordering), so response caching does not survive a
-restart — fix before the next long agentic run. See DESIGN.md item 9 result.
+**RESULT 2026-08-16, RETRACTED 2026-08-17: the domain-arm run was CONFOUNDED.**
+It measured generic +0.05562 vs domain +0.03928 (t = −16.55) and was first written
+up as "domain guidance hurts". **That is withdrawn.** `_accepted_exprs` built the
+memory store from a per-seed token SHARED across both arms, so generic (which ran
+first) populated the "do NOT propose again" list and the domain arm was forbidden
+from re-proposing generic's accepts — including the plain planted-signal winners.
+Arithmetic on `domain_arm.json`: 22 of the domain arm's 31 recovery misses are
+signals generic had already claimed; domain never out-recovers generic. So the
+domain<generic gap is substantially an arm-order artifact, not a guidance effect;
+the verdict is withdrawn (neither supported nor refuted). **Item 10 and matched-k
+use the same code but their first arm is the control `TemplatePlanner`, which
+IGNORES memory — so their LLM wins are only made more conservative, not inflated;
+those stand, this is a note on them.** Fix landed: `_accepted_exprs(..., arm=...)`
+gives each arm its own store (regression test `tests/test_arm_isolation.py`); a
+corrected re-run needs owner sign-off. Also corrected: the earlier "prompt hashing
+is not stable / set-iteration ordering" claim was FALSE (rendering is
+byte-identical across processes; verified), and seed 303's re-run re-issued the
+DOMAIN arm's prompts, not the generic arm's. See DESIGN.md item 9 result.
 
 **In progress 2026-08-08: item 11, the first external baseline.** OpenFE is
 installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each blocked
