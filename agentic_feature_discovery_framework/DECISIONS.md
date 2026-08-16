@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**62 entries: 48 git-backed, 14 recalled.** Entries are
+**63 entries: 49 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -1297,6 +1297,41 @@ untouched (`--purge-seconds` defaults to 86400). The data is gitignored, so a
 fresh clone has code without the 471 MB file, same as IEEE. 126 tests pass (9
 new PaySim tests, on a tiny in-memory fixture — no big-data dependency).
 **Source:** `afd/data/paysim.py`, `tests/test_paysim.py`, DESIGN.md "PaySim"
+
+## 2026-08-17 — The domain-arm result is retracted: the two comparison arms shared one memory store
+
+**Context:** The domain-prompt experiment (DESIGN.md item 9), run and merged as
+"domain guidance hurts, t = −16.55, H1 refuted", compared two LLM arms —
+`generic` and `domain` — on the oracle. Both arms were built by
+`experiments/llm_arm.py::_accepted_exprs`, which set the `MemoryStore` path from
+a token computed once per seed and shared across arms. The store is the planner's
+"do NOT propose again" list, and both arms read it (unlike the control arm in
+item 10, a `TemplatePlanner` that ignores memory). So the domain arm ran second,
+forbidden from re-proposing the generic arm's accepts — including the plain
+planted-signal winners. The comparison was not between independent arms.
+**Chose:** Retract the verdict. Arithmetic on `domain_arm.json`: 22 of the domain
+arm's 31 recovery misses are signals the generic arm had already claimed, and the
+domain arm never out-recovers generic on any seed, so the domain<generic gap is
+substantially an arm-order artifact. Fixed the cause: `_accepted_exprs` now takes
+a required `arm=` and gives each arm its own store (`mem_{seed}_{arm}`), with a
+regression test. Item 10 and matched-k, which use the same code but with a
+memory-ignoring control as the first arm, are left standing with a recorded note
+(the shared store there only makes their LLM win more conservative).
+**Rejected:** (a) Caveat rather than retract — rejected because the confound
+explains the majority of the effect and no clean guidance signal survives it, so
+a caveat would leave a disproven claim readable as a result. (b) Re-running the
+corrected comparison immediately — it is a fresh pre-registration plus a
+48-prompt agent-bridge marathon and needs owner sign-off (PROTOCOL rule 7); not
+run. (c) Retracting item 10 / matched-k too — rejected on the asymmetry that
+their control ignores memory, so their wins are conservative, not inflated.
+**Trigger:** Measurement. Found while investigating a stale "prompt hashing
+unstable" note, which was itself disproved in the same pass (prompt rendering is
+byte-identical across processes).
+**Reversible?:** The retraction is a records change; the code fix is additive
+(new required kwarg, three callers updated, 145 tests pass). A corrected re-run
+could re-open the question, but only behind a new pre-registration.
+**Source:** `7d5caa8`, DESIGN.md item 9 "RESULT … RETRACTED",
+`tests/test_arm_isolation.py`
 
 ## Known gaps in this log
 
