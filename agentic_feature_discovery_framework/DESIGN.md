@@ -1513,10 +1513,28 @@ and **+15%** on the 3202 rejected (near-null) ones — so the net separation
 improves only **~6%** (signal-to-null snr ratio 1.63 → 1.74). The effect is
 real, not inert, but small: item 12's standing verdict is that the precision band
 is *wider than the effect it judges*, and a 6% separation gain is unlikely to
-close a multiplicative gap. Whether 6% is enough is exactly what a pre-registered
-band measurement on null fits would settle — with the bar written first. **Not
-run here:** it costs fits and belongs to a fresh session, and this reading was a
-free audit, not a pre-registration.
+close a multiplicative gap.
+
+**The "band measurement would settle it" sentence that stood here was naming the
+wrong measurement, and the correction is the result of this pass (2026-08-16).**
+Two facts kill that plan before it spends a fit. First, the off-disk route that
+made the audit free does **not** extend to the null band: item 18's stored null
+pool (`fold_false_accept_check.json`) kept only the scalar AUC `delta_mean` per
+null, not precision@k per fold, so a null band for the averaged metric needs a
+fresh pool of fits. Second, and decisive: under the `mean_plus_3sd` estimator the
+false-accept rate is **scale-free** — it is set by the shape of the null
+distribution, not its width (item 18's own finding, DESIGN Part 3). Averaging's
+whole effect is a 32% cut in per-fold *sd*, i.e. scale, so it **cannot show up as
+a lower false-accept rate at all**. A band-measurement pre-registration written
+against false-accept would fix a bar for a quantity the change cannot move — the
+same wrong-quantity error items 5, 6, 16 and item 12's own first two fixes made.
+
+What averaging actually buys is **power at a matched false-accept rate** (the +6%
+separation), and measuring that needs a *signal arm* beside the null arm, matched
+on a rate defined in advance. So item 12's standing verdict is unchanged, and its
+successor needs that different endpoint specified before any fit — not the null
+band this text used to name. **Not run, and deliberately: the fits would answer
+the wrong question.**
 
 So item 12 does **not** close three-for-three. Two fixes are refuted on
 arithmetic; the third survives the free audit as a small effect of unresolved
@@ -1868,6 +1886,15 @@ independent review agent.
 
     `n_folds` stays at 3 in the meantime. That is the incumbent, and no
     measurement has displaced it.
+
+    **CLOSED 2026-08-16 (owner decision): 3 folds stands, item not reopened.**
+    The tradeoff is fully measured — +12% oracle recall at 6 folds, bought with a
+    heavier-tailed null and a false-accept rate rising 0.0448 → 0.0580 (item 18).
+    Neither valid route to run item 19 is worth a fold-count tweak: owner sign-off
+    to *spend* recall was declined, and inventing the "expected true minus junk
+    accepts" endpoint just to reopen a settled tradeoff is effort chasing a knob
+    whose incumbent already wins on the false-accept axis. The question is not
+    live; `n_folds = 3` is the decision.
 12. **Make precision at capacity usable as a gate.** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes were named here. **Two are now dead on
@@ -1885,9 +1912,11 @@ independent review agent.
       capacity *deltas* correlate at only rho = 0.20 (not the high value nesting
       suggested), so averaging cuts the per-fold sd 32% — but it lifts signal snr
       +22% and near-null +15%, a net separation gain of ~6%. Not inert, but small
-      against a band wider than the effect. Whether 6% suffices needs a
-      pre-registered band measurement on null fits, bar written first; not run
-      here.
+      against a band wider than the effect. The "band measurement on null fits
+      would settle it" plan **named the wrong quantity** and is retracted in Part
+      3: under `mean_plus_3sd` false-accept is scale-free, so a 32% sd cut cannot
+      move it; the endpoint would have to be power at matched false-accept, a
+      different design with a signal arm.
 
     Do not tune the capacity until one of these passes the oracle — picking the
     k that makes the gate look good is the outer-loop version of the selection
@@ -1899,6 +1928,14 @@ independent review agent.
     within a fit. Both were thought of *after* seeing which candidates the
     arithmetic killed, so a successor testing them is a new proposal needing
     its own pre-registration, not a continuation of this item.
+
+    **CLOSED 2026-08-16 (owner decision): AUC stays the gate; item not reopened.**
+    Three fixes are exhausted — two dead on arithmetic, the third a real but ~6%
+    effect that changes no decision (AUC already gates well and is simpler), and
+    whose only clean test needs a fresh endpoint and a signal arm. The precision
+    metric is too noisy to gate, full stop. **The question underneath it survives
+    the closure — does AUC credit ranking no one acts on? — but this metric
+    cannot answer it, so it stays open as a question, not as this item.**
 8. ~~**Control-arm coverage.** A cardinality-aware prior over group keys.~~
    **Done and unresolved.** Built, pre-registered and run at 26 seeds per arm.
    sd ratio 0.829 against a bar of 0.67 (p = 0.18) — not a pass, and the
@@ -2019,7 +2056,138 @@ independent review agent.
    re-run.** Adoption would also oblige an end-to-end headline re-measurement,
    which no proposal-level number can stand in for.
 
-   Still open and untouched: **no string operations, no quantile binning.**
+   **Quantile binning — built, measured, withheld (2026-08-15).** `qbin(x, k)`
+   buckets a numeric column into k quantile bands and returns it AS A CATEGORICAL,
+   so a continuous column can finally be a group key (`count_by(qbin(amount, 4))`)
+   instead of only a value a tree re-splits. It is in `afd/dsl.py`, in
+   `WITHHELD_OPS` beside the window family, excluded by the CLI, non-causal (the
+   bin edges are whole-column quantiles). k is **two** values [4, 10], not the
+   four the window ops carried — item 9's own record is that four sizes scattered
+   the family over 27.9 forms per run and it never resolved.
+
+   **The oracle can measure whether qbin hurts, not whether it helps, and that
+   asymmetry is half the result.** All four planted oracle signals live in an
+   existing categorical key; none needs a continuous column banded. So the free
+   proposal-level check (`experiments/qbin_dilution_check.py`, 60 seeds) is
+   one-sided: dilution of the four signals is undetectable (**ratio 0.991, t =
+   −0.30** against a veto bar of 0.85) and qbin is reachable (8.5% of proposals),
+   so it is **safe to carry withheld** — but its value needs a dataset whose
+   signal is "which amount/hour band," which the oracle is not. Same landing as
+   the window ops: cheap, reachable, value unresolved here. Adoption obliges a
+   headline re-measurement. 9 tests gate the binning and the withholding.
+
+   Still open and untouched: **no string operations** — deferred deliberately.
+   The oracle's and IEEE's categoricals are integer-coded ids, so a string op
+   (prefix, length, hash-bucket) has no column it could bite on; PaySim's account
+   ids are the only string-ish keys and it is not obvious a domain-free string
+   primitive helps there. Better added when a dataset motivates a specific one
+   than built untestable now.
+
+### The domain-knowledge prompt is not mine to write (2026-08-15)
+
+The owner's standing direction is domain knowledge in the op set and the planner
+prompt. The op-set half is being done (fraud-shaped op *families*, domain-free
+primitives like `qbin`). **The prompt half is blocked by a structural conflict,
+not a technical one, and it is worth stating plainly.**
+
+`LLMPlanner`'s prompt (`_PROMPT` in `afd/agents/planner.py`) is domain-generic
+today — it names "fraud detection" but carries no guidance on what features
+matter. Adding that guidance is exactly what the owner asked for, and the line
+CLAUDE.md draws is "aggregations over an entity key matter in fraud" (allowed)
+vs "use `card1 + addr1`" (not). But every item in the wide band between them —
+"velocity matters," "amount normalised by a card's own history matters,"
+"recency matters" — is a paraphrase of the oracle's four planted terms, which
+**this session knows verbatim** from reading `synthetic.py`. A contaminated
+author cannot write the domain prompt *and* certify it is not reciting the answer
+key; the wording is not the risk, the authorship is. It is the same conflict that
+made `AgentBridgeClient` necessary for the LLM arm.
+
+So this is left for the **owner** to write the domain text, or to approve text
+written by an uncontaminated agent — put to them as a question, not shipped as a
+patch. Recorded here so the direction is not silently dropped.
+
+**Owner decision 2026-08-16: approved the uncontaminated-agent route; built and
+pre-registered, NOT run.** The pieces now exist:
+
+- **Plumbing.** `LLMPlanner.domain_guidance` splices a domain block into the
+  prompt. Empty by default → a **byte-identical** prompt to item 10's arm, gated
+  by `tests/test_domain_prompt.py` so item 10's numbers stay a valid control. The
+  text is placed verbatim; the planner never edits or selects from it.
+- **The text, authored uncontaminated.** `experiments/domain_guidance_v1.txt`,
+  written by a cold sub-agent that made **0 tool uses** and never saw
+  `synthetic.py` — provenance in the file header. General fraud principles
+  (entity aggregation, velocity, recency, amount patterns), no dataset, no column,
+  no recipe. A principle that aligns with a planted oracle signal is domain
+  knowledge working, not recitation, *because the author never saw the answer*.
+- **Pre-registration + runner.** `experiments/domain_arm_prereg.md` and
+  `domain_arm.py`: `generic` vs `domain` at item 10's budget, fresh seeds 300–311,
+  one holdout per seed, endpoint paired `domain − generic`, losing condition
+  |t| < 2. Owner starts the run — the pre-reg reviewed before the fits, which item
+  10's own was not.
+
+**A reversal, stated because it was told to the owner the other way.** The plan
+was "measure on real data, not the oracle." It is now **oracle-only.** On review
+two bullets of the authored text name PaySim's own mechanisms ("expected versus
+observed balances" is its balance-error signal; fan-in/fan-out is its mule
+signal). This session has read both the text and the PaySim feasibility finding,
+so it can no longer certify a PaySim study using this text is blind to PaySim's
+answer — the text is **disqualified from refereeing PaySim.** IEEE is out too
+(public solutions in training data). The oracle, which the text's author never
+saw, is the one clean venue. The cold-author guarantee protects the oracle
+measurement; it does not survive a referee who has read both text and answer.
+
+**RESULT 2026-08-16: domain guidance HURTS on the oracle, decisively — H1
+refuted.** Owner started the run; 12 seeds (300–311), generic vs domain at item
+10's budget, one holdout each.
+
+| arm | holdout gain over base | planted-signal recovery | features accepted |
+|---|---:|---:|---:|
+| generic (`domain_guidance=""`) | **+0.05562 ± 0.00795** | **0.812** | 20.6 |
+| domain | +0.03928 ± 0.00750 | 0.354 | 13.1 |
+
+Paired `domain − generic` **−0.01634, se 0.00099, t = −16.55, 0/12 positive.** The
+losing condition was |t| < 2; this is far past it in the wrong direction, so the
+pre-registered verdict is **generic beats domain** — general fraud guidance in the
+prompt makes the planner *worse* at equal budget.
+
+**Recovery is the finding, and the mechanism is measured not inferred.** The
+generic arm recovers 81% of the four planted signals; the domain arm 35%. The
+accepted expressions say why (`exprs_*` in `domain_arm.json`, all 12 seeds): the
+guidance induces **over-elaboration**. Generic proposes the plain planted forms —
+`cratio_to_mean_by(TransactionAmt, card_id)`,
+`time_since_prev_by(TransactionDT, card_id)` — at mean nesting 1.27. Domain, told
+to aggregate over entity keys and rolling windows and fan-out, proposes composite
+keys (`combine(card_id, ProductCD)`), windowed forms (`wmean_by(…, 20)`) and
+deviation compositions at mean nesting 1.81 — *right op families, wrong specific
+form*: it references the planted ops slightly MORE (38% vs 26% of accepts) yet
+reconstructs the planted expressions far less, because it wraps them in composite
+keys and windows the oracle does not plant. Elaborate features also clear the gate
+less often, hence 13 accepts vs 21.
+
+**The scope sentence, because "domain knowledge hurts the planner" would
+over-apply.** The guidance is *good fraud practice* — composite keys, velocity
+windows and fan-out are real signals in real fraud. It loses here because **the
+oracle's planted signals are deliberately simple** (bare `card_id` keys), so
+breadth and elaboration are penalised against a narrow, known target. The
+experiment refutes H1 **on this oracle**; whether the same guidance helps on data
+whose true signals are as rich as the guidance assumes is **exactly what the
+available venues cannot measure** — IEEE (training contamination) and PaySim (the
+text names its mechanisms) are both disqualified. So this is a finding about the
+oracle as much as about domain knowledge: **the oracle is clean for *authorship*
+contamination but a poor referee for *breadth*, because it rewards only the
+handful of forms it plants.** That limit is worth carrying independent of this
+item.
+
+Two disclosures, neither of which changes the result (0/12, t = −16.55):
+- **Seed 303 was re-run after a mid-run crash.** Its generic arm was re-proposed
+  from fresh prompts while its domain arm reused cached responses; seed 303 had
+  never been scored, so the one-shot rule holds, but the two arms of that one seed
+  came from different prompt instances. Its diff (−0.0148) sits in the middle of
+  the pack.
+- **Prompt hashing is not stable across processes** (set-iteration ordering in the
+  op/schema rendering), so `AgentBridgeClient` response caching does not survive a
+  restart — the re-run re-issued prompts rather than reusing the cache. A latent
+  cost for any long agentic run; worth fixing before the next one.
 
 ## The actual experiment
 

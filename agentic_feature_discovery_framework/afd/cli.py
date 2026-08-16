@@ -26,7 +26,7 @@ from .agents.planner import (
     frame_key_cardinality,
 )
 from .contracts import Budget
-from .dsl import WINDOW_OPS
+from .dsl import WITHHELD_OPS
 from .evaluation.harness import EvalHarness, HarnessConfig
 from .evaluation.protocol import TemporalProtocol
 from .memory.store import MemoryStore
@@ -225,10 +225,11 @@ def main(argv: list[str] | None = None) -> int:
         planner = TemplatePlanner(
             seed=args.seed,
             causal_only=args.ops == "causal",
-            # The bounded-lookback family is registered but withheld from the
-            # default op set until DESIGN.md item 9 decides on it. Adopting it
-            # is deleting this line, and it obliges a headline re-measurement.
-            exclude_ops=WINDOW_OPS,
+            # The bounded-lookback (window) and quantile-binning families are
+            # registered but withheld from the default op set until DESIGN.md
+            # item 9 decides on each. Adopting one is removing it from
+            # WITHHELD_OPS, and it obliges a headline re-measurement.
+            exclude_ops=WITHHELD_OPS,
             key_cardinality=(
                 frame_key_cardinality(frame, spec) if args.key_prior else None
             ),

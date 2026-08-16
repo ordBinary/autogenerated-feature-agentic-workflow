@@ -310,6 +310,51 @@ four-value window size. **n = 60 was chosen because proposals are free, not
 from a power calculation; the effect needs 218.** Cheap does not mean
 sufficient.
 
+**Done 2026-08-15: item 9's other half — `qbin` (quantile binning) built,
+measured, withheld; string ops deferred.** `qbin(x, k)` buckets a numeric into k
+quantile bands and returns a CATEGORICAL, so a continuous column can be a group
+key at last. In `WITHHELD_OPS` beside the window family; two k-values [4, 10] not
+four (the window scatter lesson). The oracle can only measure harm, not value —
+none of its four planted signals needs binning — so the free 60-seed dilution
+check is one-sided: ratio 0.991 (t = −0.30, veto bar 0.85), reachable at 8.5%,
+**safe to carry withheld, value not oracle-measurable**. String ops deferred:
+the datasets' categoricals are integer-coded, so no domain-free string primitive
+has a column to bite on. **The planner-PROMPT domain knowledge the owner wants is
+NOT mine to write** — I know the oracle answer key verbatim, so I cannot author
+fraud guidance and certify it is not reciting it (same conflict that forced the
+agentic LLM arm). Left for the owner / an uncontaminated agent; see DESIGN.md
+item 9.
+
+**Done 2026-08-16: domain-knowledge prompt — built + pre-registered via an
+uncontaminated agent, NOT run (owner starts it).** `LLMPlanner.domain_guidance`
+splices a domain block into the prompt; empty by default gives a BYTE-IDENTICAL
+prompt to item 10's arm (gated by `tests/test_domain_prompt.py`). The text
+(`experiments/domain_guidance_v1.txt`) was written by a cold sub-agent with 0 tool
+uses that never saw `synthetic.py` — general fraud principles, no dataset/column,
+placed verbatim; that provenance is the validity claim. `domain_arm.py` +
+`domain_arm_prereg.md`: generic vs domain, oracle, fresh seeds 300–311, paired
+`domain − generic`, losing condition |t|<2. **Reversal recorded: oracle-ONLY, not
+"real data" as I first said** — two bullets name PaySim's own mechanisms, so this
+text is disqualified from refereeing PaySim (and IEEE is out for training-data
+contamination). Owner reviews the pre-reg, then starts the 12-seed × 2-arm run.
+
+**RESULT 2026-08-16: domain guidance HURTS on the oracle — H1 refuted, decisively.**
+Owner ran it. generic +0.05562, domain +0.03928, paired **−0.01634, t = −16.55,
+0/12** (losing condition was |t|<2). The finding is the recovery collapse: generic
+recovers 0.812 of the four planted signals, domain 0.354. Measured mechanism (not
+inferred): the guidance induces **over-elaboration** — composite keys
+(`combine(card_id, ProductCD)`), windows, deviation compositions, nesting 1.27 →
+1.81 — so it references the planted ops MORE but reconstructs the plain planted
+forms LESS, and clears the gate less (13 vs 21 accepts). **Scope, to stop
+over-applying it:** the guidance is good fraud practice; it loses because the
+oracle's planted signals are deliberately SIMPLE (bare `card_id` keys), so the
+oracle is a poor referee for breadth — whether the guidance helps on genuinely
+rich data is unmeasurable here (IEEE/PaySim both disqualified). Two disclosures:
+seed 303 was re-run after a crash (its two arms came from different prompt
+instances; changes nothing at 0/12), and **prompt hashing is not stable across
+processes** (set-iteration ordering), so response caching does not survive a
+restart — fix before the next long agentic run. See DESIGN.md item 9 result.
+
 **In progress 2026-08-08: item 11, the first external baseline.** OpenFE is
 installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each blocked
 for a different reason (see item 11 for the matrix). The holdout now serves a
