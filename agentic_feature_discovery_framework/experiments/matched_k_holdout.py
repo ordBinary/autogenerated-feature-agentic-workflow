@@ -94,7 +94,7 @@ def run_seed(seed: int, args) -> dict:
     }
     # control first (headless, no blocking), then llm (blocks per iteration on
     # the cold-agent fulfilment). Both use the same budget and memory contract.
-    exprs = {arm: _accepted_exprs(frame, spec, y, seed, planners[arm], token)
+    exprs = {arm: _accepted_exprs(frame, spec, y, seed, planners[arm], token, arm=arm)
              for arm in RUN_ARMS}
 
     k = len(exprs["control"])

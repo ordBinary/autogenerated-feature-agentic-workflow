@@ -64,7 +64,7 @@ def run_seed(seed: int, args, guidance: str) -> dict:
         "domain": LLMPlanner(client=AgentBridgeClient(IO_ROOT / f"seed_{seed}"),
                              domain_guidance=guidance),
     }
-    exprs = {arm: _accepted_exprs(frame, spec, y, seed, planners[arm], token)
+    exprs = {arm: _accepted_exprs(frame, spec, y, seed, planners[arm], token, arm=arm)
              for arm in RUN_ARMS}
 
     proto = TemporalProtocol(n_folds=3, seed=seed)
