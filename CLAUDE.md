@@ -338,6 +338,23 @@ placed verbatim; that provenance is the validity claim. `domain_arm.py` +
 text is disqualified from refereeing PaySim (and IEEE is out for training-data
 contamination). Owner reviews the pre-reg, then starts the 12-seed × 2-arm run.
 
+**RESULT 2026-08-16: domain guidance HURTS on the oracle — H1 refuted, decisively.**
+Owner ran it. generic +0.05562, domain +0.03928, paired **−0.01634, t = −16.55,
+0/12** (losing condition was |t|<2). The finding is the recovery collapse: generic
+recovers 0.812 of the four planted signals, domain 0.354. Measured mechanism (not
+inferred): the guidance induces **over-elaboration** — composite keys
+(`combine(card_id, ProductCD)`), windows, deviation compositions, nesting 1.27 →
+1.81 — so it references the planted ops MORE but reconstructs the plain planted
+forms LESS, and clears the gate less (13 vs 21 accepts). **Scope, to stop
+over-applying it:** the guidance is good fraud practice; it loses because the
+oracle's planted signals are deliberately SIMPLE (bare `card_id` keys), so the
+oracle is a poor referee for breadth — whether the guidance helps on genuinely
+rich data is unmeasurable here (IEEE/PaySim both disqualified). Two disclosures:
+seed 303 was re-run after a crash (its two arms came from different prompt
+instances; changes nothing at 0/12), and **prompt hashing is not stable across
+processes** (set-iteration ordering), so response caching does not survive a
+restart — fix before the next long agentic run. See DESIGN.md item 9 result.
+
 **In progress 2026-08-08: item 11, the first external baseline.** OpenFE is
 installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each blocked
 for a different reason (see item 11 for the matrix). The holdout now serves a

@@ -2136,6 +2136,59 @@ answer — the text is **disqualified from refereeing PaySim.** IEEE is out too
 saw, is the one clean venue. The cold-author guarantee protects the oracle
 measurement; it does not survive a referee who has read both text and answer.
 
+**RESULT 2026-08-16: domain guidance HURTS on the oracle, decisively — H1
+refuted.** Owner started the run; 12 seeds (300–311), generic vs domain at item
+10's budget, one holdout each.
+
+| arm | holdout gain over base | planted-signal recovery | features accepted |
+|---|---:|---:|---:|
+| generic (`domain_guidance=""`) | **+0.05562 ± 0.00795** | **0.812** | 20.6 |
+| domain | +0.03928 ± 0.00750 | 0.354 | 13.1 |
+
+Paired `domain − generic` **−0.01634, se 0.00099, t = −16.55, 0/12 positive.** The
+losing condition was |t| < 2; this is far past it in the wrong direction, so the
+pre-registered verdict is **generic beats domain** — general fraud guidance in the
+prompt makes the planner *worse* at equal budget.
+
+**Recovery is the finding, and the mechanism is measured not inferred.** The
+generic arm recovers 81% of the four planted signals; the domain arm 35%. The
+accepted expressions say why (`exprs_*` in `domain_arm.json`, all 12 seeds): the
+guidance induces **over-elaboration**. Generic proposes the plain planted forms —
+`cratio_to_mean_by(TransactionAmt, card_id)`,
+`time_since_prev_by(TransactionDT, card_id)` — at mean nesting 1.27. Domain, told
+to aggregate over entity keys and rolling windows and fan-out, proposes composite
+keys (`combine(card_id, ProductCD)`), windowed forms (`wmean_by(…, 20)`) and
+deviation compositions at mean nesting 1.81 — *right op families, wrong specific
+form*: it references the planted ops slightly MORE (38% vs 26% of accepts) yet
+reconstructs the planted expressions far less, because it wraps them in composite
+keys and windows the oracle does not plant. Elaborate features also clear the gate
+less often, hence 13 accepts vs 21.
+
+**The scope sentence, because "domain knowledge hurts the planner" would
+over-apply.** The guidance is *good fraud practice* — composite keys, velocity
+windows and fan-out are real signals in real fraud. It loses here because **the
+oracle's planted signals are deliberately simple** (bare `card_id` keys), so
+breadth and elaboration are penalised against a narrow, known target. The
+experiment refutes H1 **on this oracle**; whether the same guidance helps on data
+whose true signals are as rich as the guidance assumes is **exactly what the
+available venues cannot measure** — IEEE (training contamination) and PaySim (the
+text names its mechanisms) are both disqualified. So this is a finding about the
+oracle as much as about domain knowledge: **the oracle is clean for *authorship*
+contamination but a poor referee for *breadth*, because it rewards only the
+handful of forms it plants.** That limit is worth carrying independent of this
+item.
+
+Two disclosures, neither of which changes the result (0/12, t = −16.55):
+- **Seed 303 was re-run after a mid-run crash.** Its generic arm was re-proposed
+  from fresh prompts while its domain arm reused cached responses; seed 303 had
+  never been scored, so the one-shot rule holds, but the two arms of that one seed
+  came from different prompt instances. Its diff (−0.0148) sits in the middle of
+  the pack.
+- **Prompt hashing is not stable across processes** (set-iteration ordering in the
+  op/schema rendering), so `AgentBridgeClient` response caching does not survive a
+  restart — the re-run re-issued prompts rather than reusing the cache. A latent
+  cost for any long agentic run; worth fixing before the next one.
+
 ## The actual experiment
 
 10. **Run the LLM arm** against the control arm at equal evaluation budget.
