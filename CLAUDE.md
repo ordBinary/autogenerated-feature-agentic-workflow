@@ -368,15 +368,21 @@ withdrawn. **Honest answer to the owner's question: on the oracle, general fraud
 guidance in the prompt neither helps nor hurts the strong LLM planner at equal
 budget.** Generalization to richer real data stays unmeasurable (IEEE/PaySim out).
 
-**In progress 2026-08-08: item 11, the first external baseline.** OpenFE is
-installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each blocked
-for a different reason (see item 11 for the matrix). The holdout now serves a
-**declared arm set** — `take_holdout_for(arms)` plus `confirm_arms` — because
-the old guard did not stop the real failure: score afd, read the number, then
-add OpenFE with a fresh protocol object. If `experiments/baseline_compare.json`
-exists but DESIGN.md has no result section, the run did not finish; the
-pre-registration is `453e94b` and one shot means it is not re-run with a
-different rule.
+**Done 2026-08-08: item 11, the first external baseline — OpenFE, both venues.**
+OpenFE is installed and runs; featuretools, AutoFeat, CAAFE and LLM-FE are each
+blocked for a different reason (see item 11 for the matrix). The holdout now
+serves a **declared arm set** — `take_holdout_for(arms)` plus `confirm_arms` —
+because the old guard did not stop the real failure: score afd, read the number,
+then add OpenFE with a fresh protocol object. **Oracle** (pre-reg `453e94b`): afd
++0.03199 (12/12) vs OpenFE −0.00175 (1/12), t = 6.17 — but a weak win, because
+OpenFE builds nothing from `TransactionDT` and treats `card_id` as a number, so
+two of the four planted terms are outside what it can express; the oracle does
+not referee it fairly. **IEEE fork B** (pre-reg `8a49a4a`, owner chose it): afd
+−0.00036 vs OpenFE +0.00022, t = −0.75 — **unresolved, both at zero.** The
+finding is that afd (clears its band only near 120k) and OpenFE (OOMs at 120k
+under the memory cap) **have no overlapping working row count** — a real venue
+needs a bigger box or a base set that shrinks OpenFE's frame. One shot each; see
+DESIGN.md item 11 and Part 3.
 
 **Read the items sceptically.** Several were written from a plausible mechanism
 rather than a measurement, and the cheap check usually costs minutes. Measure

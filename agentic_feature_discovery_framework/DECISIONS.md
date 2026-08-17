@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**63 entries: 49 git-backed, 14 recalled.** Entries are
+**64 entries: 50 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -1332,6 +1332,45 @@ byte-identical across processes).
 could re-open the question, but only behind a new pre-registration.
 **Source:** `7d5caa8`, DESIGN.md item 9 "RESULT … RETRACTED",
 `tests/test_arm_isolation.py`
+
+## 2026-08-18 — Part 4 items 10 and 11 said "blocked"/"open" long after both had run; reconciled, not deleted
+
+**Context:** CLAUDE.md's contract is that Part 4 "is always the answer to 'what
+should I do next'." But Part 4 item 10 still read "item 10 stays blocked, and the
+block is money plus hardware" (needs an API key) — after the agentic
+`AgentBridgeClient` route ran it on 2026-08-10 with no key (t = 6.29, Part 3). And
+item 11 still read "still open, and now the only version worth running: IEEE-CIS"
+— after the owner's fork-B run (`8a49a4a`) settled it as *unresolved, both arms at
+zero, no overlapping working row count*. A cold session reading the roadmap would
+either re-derive `AgentBridgeClient` or conclude the LLM arm never ran, and — the
+sharper risk — would design a pre-registration for the IEEE comparison that
+already has a hash and a recorded result, i.e. a disguised re-run. This is the
+same class of defect as the "Two wrong explanations" miscount (b55641d): a result
+that reached Part 3 and not the Part 4 summary, found only when the summary was
+read as a to-do list.
+**Chose:** Reconcile Part 4 against Part 3 and CLAUDE.md as a sweep. Marked the
+superseded item-10 text (the "17 seeds", "three routes, two traps", "stays
+blocked" close) with a DONE banner and kept it verbatim, the way item 15 keeps its
+23-seed figure — the money-plus-hardware analysis was a real design decision the
+owner's "agent in the loop" redirect overturned, and deleting it would hide that.
+Rewrote item 11's close to the fork-B result plus the one genuinely-open half (a
+venue where both tools are healthy at one row count, which the memory cap forbids
+here). Updated CLAUDE.md's "In progress: item 11" to the done state. Added
+forward-pointers to two dated "NOT run" log lines in the domain-arm timeline so
+they cannot be misread out of sequence.
+**Rejected:** (a) Delete the blocked-on-API-key analysis outright — rejected: it
+erases the record that the agentic route was a design decision with a reason, the
+same reason item 15 preserves superseded figures. (b) Leave Part 4 as-is because
+Part 3 is correct — rejected: the two documents contradict, and CLAUDE.md points a
+fresh session at Part 4, not Part 3, so the stale copy is the one that gets acted
+on. (c) Also open the IEEE comparison as new work — rejected as exactly the
+disguised re-run this reconciliation exists to prevent; the genuinely-open half
+needs a design argued first, not now.
+**Trigger:** Measurement/review. Flagged by the advisor while I was taking stock
+of open items — I was one move from designing the already-run IEEE comparison.
+**Reversible?:** Yes; a records-only change, no code touched, tests unaffected.
+**Source:** DESIGN.md Part 4 items 10 and 11 (DONE banners), CLAUDE.md item 11
+paragraph.
 
 ## Known gaps in this log
 
