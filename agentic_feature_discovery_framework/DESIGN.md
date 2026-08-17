@@ -2107,7 +2107,8 @@ written by an uncontaminated agent — put to them as a question, not shipped as
 patch. Recorded here so the direction is not silently dropped.
 
 **Owner decision 2026-08-16: approved the uncontaminated-agent route; built and
-pre-registered, NOT run.** The pieces now exist:
+pre-registered, NOT run** *(as of this date — it was run next; see RESULT below,
+then RETRACTED, then the CORRECTED v2 verdict that stands)*. The pieces now exist:
 
 - **Plumbing.** `LLMPlanner.domain_guidance` splices a domain block into the
   prompt. Empty by default → a **byte-identical** prompt to item 10's arm, gated
@@ -2183,7 +2184,8 @@ digest, which is the domain arm alone — that contrast is the whole finding.
 **The fix** (done): `_accepted_exprs` now takes a per-arm store tag so each arm
 gets an isolated `MemoryStore`, restoring the independence invariant 7 protects.
 A corrected re-run is a fresh pre-registration and another 48-prompt marathon — 
-**not run; needs owner sign-off.**
+**not run at the time of this retraction; the owner then signed off and it ran —
+see CORRECTED RE-RUN (v2) below.**
 
 Two earlier "disclosures" in this section were themselves wrong and are corrected:
 - The claim **"prompt hashing is not stable across processes (set-iteration
@@ -2229,7 +2231,26 @@ the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
 ## The actual experiment
 
 10. **Run the LLM arm** against the control arm at equal evaluation budget.
-    **Unblocked, and costed: 17 seeds per arm.**
+    ~~**Unblocked, and costed: 17 seeds per arm.**~~
+
+    **DONE 2026-08-10, and by a fourth route none of the analysis below
+    foresaw — no API key, no hardware.** The owner identified that the LLM
+    planner was always meant to be an **agent in the loop**, not an `anthropic`
+    API client. `AgentBridgeClient` wires a cold sub-agent as the `client`
+    `LLMPlanner` already accepts: the framework writes each prompt to a file and
+    blocks, the sub-agent fulfils it from the file alone, and the orchestrating
+    session routes without reading a prompt or a proposal (the blinding that
+    makes route (b) below valid after all). Six oracle seeds (100–105) at equal
+    budget: **agentic LLM +0.05321 vs control +0.01359, paired +0.03962, se
+    0.00630, t = 6.29 → LLM beats control**, 6/6 positive, resolved at n = 6
+    because the effect is large. The matched-k follow-up (2026-08-15, seeds
+    200–211) then showed the edge is per-feature quality, not count: at equal k
+    the LLM still wins, paired +0.02574, t = 3.88. Both in Part 3. Says nothing
+    about IEEE (training-contamination) or a deployment budget.
+
+    **Everything below is kept as what was true before the agentic route —
+    the "17 seeds", the "three routes, two traps", the "stays blocked" close.
+    It is the reasoning the owner's redirect overturned, not a live to-do.**
 
     The block was never that the variance was irreducible — it was that the
     variance was measured at n = 5, where the sd's own CI is 0.60x-2.87x. Under
@@ -2288,6 +2309,14 @@ the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
 
     So: item 10 stays blocked, and the block is money plus hardware, not
     imagination.
+
+    **[Superseded — the fourth route.** Route (b)'s "invalid" verdict was the
+    right call for a session that *reads a prompt and answers it*, and the wrong
+    frame for the problem. The agentic route keeps (b)'s recitation objection
+    fully: the fulfilling sub-agent is cold and the orchestrator never reads a
+    prompt or proposal, so no one who knows the answer key touches the loop. The
+    block was a money-plus-hardware block on *one way of running an LLM*, not on
+    the question. See the DONE banner at the top of this item and Part 3.]**
 11. **Integrate external baselines.** The premise stands — without them this is
     internally valid and not comparable to published work. What was wrong was
     treating five tools as one job. **They have three different blockers, and
@@ -2327,9 +2356,26 @@ the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
     express. **The oracle is a fraud-shaped benchmark and does not referee this
     fairly.** See Part 3.
 
-    Still open, and now the only version of this worth running: **IEEE-CIS**,
+    ~~Still open, and now the only version of this worth running: **IEEE-CIS**,
     where the signal was not planted by us. It needs its own design, because
-    OpenFE has no causality constraint and `--ops causal` does.
+    OpenFE has no causality constraint and `--ops causal` does.~~
+
+    **DONE 2026-08-08 (owner chose fork B), and the result is a diagnosis, not a
+    winner.** The design problem the "still open" line named — OpenFE has no
+    causality constraint, `--ops causal` does — was resolved by the owner picking
+    **afd `--ops causal` vs OpenFE whole-frame, fixed k = 20, 60k rows**
+    (pre-registered `8a49a4a`, four analysis seeds). Result: **afd −0.00036 ±
+    0.00071 vs OpenFE +0.00022 ± 0.00145, paired t = −0.75 — unresolved, and both
+    arms sit at zero.** The finding is not that either tool wins: it is that
+    **afd's discovery loop and OpenFE have no overlapping working row count** —
+    afd's planner clears its noise band only near 120k (where the deployable
+    +0.00537 lives), but 120k is exactly where OpenFE OOMs under the memory cap,
+    and at 60k afd accepts 0.25 features per run and patience-halts. One shot; see
+    Part 3 "Fork B was run". **Genuinely still open** (a *different* design,
+    argued before it runs, not now): a venue where both tools are healthy at the
+    same row count — which fork B showed does not exist on this machine, so it
+    needs a bigger box or a base set that shrinks OpenFE's frame enough to fit
+    120k.
 
 ## Known threats to validity
 
