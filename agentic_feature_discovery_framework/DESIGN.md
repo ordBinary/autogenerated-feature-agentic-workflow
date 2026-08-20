@@ -1727,6 +1727,17 @@ convenience, but shown infeasible by running the fork the owner chose. A machine
 with more memory (OpenFE at 120k) or a genuinely lighter external baseline would
 reopen it. **This is where item 11 rests.**
 
+**Correction (2026-08-21), two of the sentences above are now wrong.** A probe of
+the reduced-schema lever (`experiments/item11_openfe_120k_probe.md`, no holdout)
+found: OpenFE **does** run at 120k on the symmetric 40-column schema — 6.85 GB at
+n_jobs=1 — so "120k is exactly where OpenFE OOMs" holds only for the *whole* frame,
+not this schema. And "a machine with more memory would reopen it" no longer
+follows: on that same 40-column schema afd accepts **0 features at 120k** (two
+throwaway seeds, band ~0.002), so the missing overlap is in **column space** —
+OpenFE holds 40 columns and afd finds nothing in them; afd needs 431 and OpenFE
+cannot hold them. More memory buys whole-frame OpenFE but does not make afd's
+signal survive a schema OpenFE can hold. See Part 4 item 11 and the probe note.
+
 ## The bug that mattered
 
 `feature_fraction=1.0` + `bagging_fraction=1.0` + `deterministic=True` made
@@ -2371,11 +2382,25 @@ the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
     afd's planner clears its noise band only near 120k (where the deployable
     +0.00537 lives), but 120k is exactly where OpenFE OOMs under the memory cap,
     and at 60k afd accepts 0.25 features per run and patience-halts. One shot; see
-    Part 3 "Fork B was run". **Genuinely still open** (a *different* design,
-    argued before it runs, not now): a venue where both tools are healthy at the
-    same row count — which fork B showed does not exist on this machine, so it
-    needs a bigger box or a base set that shrinks OpenFE's frame enough to fit
-    120k.
+    Part 3 "Fork B was run".
+
+    **Probed 2026-08-21, and the open half is now answered: no venue on this
+    machine, and not for the reason fork B assumed.** Fork B named two levers — a
+    bigger box, or a lighter OpenFE via a reduced schema. The reduced-schema lever
+    was tested (`experiments/item11_openfe_120k_probe.md`, no holdout). Two
+    findings overturn the fork-B picture: (1) OpenFE **does** fit 120k on the
+    symmetric 40-column schema — 6.85 GB at n_jobs=1, so "OpenFE OOMs at 120k" was
+    true only of the *whole* frame, not this schema; but (2) afd, restricted to
+    those same 40 columns, accepts **0 features at 120k** over two throwaway seeds
+    (band ~0.002), matching fork B's own 60k `k_afd`≈0. So the tools have no
+    overlap in **column space**, not only row space: OpenFE holds 40 columns and
+    afd finds nothing in them, afd needs 431 columns and OpenFE cannot hold them.
+    Equal ground turns out to be a venue where *neither* performs, so **a bigger
+    box no longer obviously fixes this** — it buys whole-frame OpenFE, but nothing
+    says afd's signal survives a schema OpenFE can hold. One hypothesis is left for
+    the owner (the symmetric keys sit in the base and absorb afd's aggregation
+    signal, the PaySim redundancy again); testing it is a fresh pre-registration,
+    not a probe to run now.
 
 ## Known threats to validity
 

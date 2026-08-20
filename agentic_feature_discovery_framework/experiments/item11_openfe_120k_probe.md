@@ -77,3 +77,60 @@ justified) for the owner to start. If OpenFE OOMs at every row count where afd
 works, the artifact is the recorded finding that item 11's open half is
 hardware-blocked on this machine even under the symmetric-schema lever — which
 closes the open half as answered, not open.
+
+## Results (2026-08-21) — NO admissible config: condition 1 passes, condition 2 fails
+
+**Condition 1 — OpenFE memory — PASSES at 120k (narrowly, and only as measured).**
+OpenFE-symmetric peak RSS, n_jobs=2, MEASURED: 30k **2.56 GB**, 60k **3.83 GB**,
+90k **5.26 GB** (1998–2000 candidates each). At 120k n_jobs=2 it OOM'd at the 6 GB
+cap — that only bounds its peak *below* 6 GB, it is not a measurement. Re-run at
+**n_jobs=1** under a 7.3 GB cap, 120k **completes: 2000 candidates, 6.85 GB,
+993 s**. So OpenFE clears the pre-stated 10 GB ceiling at 120k on this schema.
+
+Two caveats the numbers force, neither resolved (nor needing to be):
+- **This refutes "OpenFE OOMs at 120k" only for the symmetric 40-column schema at
+  n_jobs=1.** Whole-frame OpenFE (394 cols, ~1e6 pairs) at 120k is untested here
+  and still presumed to OOM — fork B's whole-frame OOM stands.
+- **n_jobs is not clean.** The j2 curve (30/60/90k) extrapolates to ~6.6 GB at
+  120k, yet measured j1 came in *higher* at 6.85 GB — fewer workers, more memory,
+  the wrong ordering. So peak RSS is either not linear in rows or not monotone in
+  n_jobs here. Measured points are 30/60/90k@j2 and 120k@j1; 120k@j2 is unmeasured.
+
+**Condition 2 — afd clears its band on the symmetric schema — FAILS.** Two
+throwaway seeds (90, 91), 120k, 40 columns, `--ops causal`, `exclude_ops=
+WITHHELD_OPS`, holdout-free (discovery loop only, `take_holdout` never called):
+
+| seed | band | accepted | best delta |
+|---:|---:|---:|---:|
+| 90 | 0.00188 | **0** | +0.00000 |
+| 91 | 0.00243 | **0** | +0.00000 |
+
+afd accepts **nothing** on the 40-column schema at 120k — matching fork B's 60k
+result (`k_afd` 0,0,1,0). So the row count was never afd's constraint on this
+schema; the 40-column restriction is. afd's headline signal lives in its full
+431-column frame, which OpenFE cannot hold in memory.
+
+## Verdict: item 11's open half is answered — no venue on this machine, and the reduced-schema lever fails on afd's side
+
+There is no `(schema, rows)` admissible under the rule. The symmetric schema —
+the one lever fork B named for making OpenFE tractable without a bigger box — was
+**deliberate equal ground**, not a handicap on afd (the feasibility note argues
+for it explicitly). What the data shows is that **equal ground is a venue where
+*neither* tool performs**: OpenFE holds 40 columns but afd finds no signal in
+them, and afd finds signal in 431 columns but OpenFE cannot hold them. Fork B's
+"no overlapping working regime" is confirmed, and strengthened — the overlap is
+missing in **column space**, not only row space, so **"a bigger box" no longer
+obviously fixes item 11.** More memory buys whole-frame OpenFE at 120k; nothing
+in this data says afd's signal survives any schema OpenFE can hold.
+
+**Hypothesis for the owner, NOT tested here (testing it is the trap).** afd may
+find nothing on the symmetric schema because its 8 categorical keys (card1-3,
+card5-6, addr1-2) sit in the *base* model, so the base already splits on them and
+a causal aggregation over the same key adds no lift — the exact redundancy
+mechanism that suppressed PaySim under `paysim-core`. If so, a symmetric schema
+with the keys available to the DSL but held out of the base might let afd clear
+the band while OpenFE still fits. But "move the keys out of the base and see if
+afd passes" is one config change chosen after seeing which config failed — the
+outer-loop search PROTOCOL forbids. It needs its own pre-registration with the
+admissibility rule fixed first, and it is the owner's call whether item 11's open
+half is worth that. Recorded as a hypothesis; not run.
