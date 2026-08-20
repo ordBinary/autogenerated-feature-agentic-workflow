@@ -459,6 +459,27 @@ change (screen the aggregations on more rows, or a base set without the raw
 balances), argued in a pre-registration — not a knob turned until PaySim
 accepts. See DESIGN.md "PaySim feasibility check".
 
+**Done 2026-08-21: PaySim discovery study — H1 SUPPORTED, the loop rediscovers
+the balance-error signal.** The feasibility fix, pre-registered and owner-run.
+New CLI base `paysim-core-nobalance` = `[step, type, amount]` (= `PAYSIM_CORE[:3]`,
+balances dropped from the base but kept in the frame); `--ops causal`, 1.06M rows,
+five fresh seeds (0–4), one holdout each. **Mean holdout gain +0.10188, positive
+5/5, a balance-derived feature accepted every seed (23.6 avg), zero contamination**
+(`any_non_causal` false, all `severity ok`, `holdout_uses 1`). Two framings the
+result forces, both from the advisor: **(1) the +0.10 is a saturation artifact** —
+AUC hits a ~1.0 ceiling because PaySim's balance-error signature is
+near-deterministic, so the tight 5-seed spread is a shared ceiling, NOT an
+invariant-9 precision estimate; the study answers a yes/no discovery question,
+not a magnitude. **(2) the base is strong, not gutted** — `[step, type, amount]`
+already scores 0.897 AUC (`type` carries most; PaySim fraud is TRANSFER/CASH_OUT),
+so the finding is that a 0.897 baseline still leaves the balance-error signal
+undiscovered and the control sampler finds it unaided. Feasibility's "redundant
+with the raw balances" is now confirmed BY INTERVENTION: removing those four
+columns flipped the gate 0 → 22–29 accepts. **Discovery-capability claim only, not
+deployment value** (a deployed model keeps balances and gets this for free). Still
+open: nothing here shows the LLM arm helps on PaySim, nor that discovery beats
+keeping raw balances. See DESIGN.md "PaySim discovery study".
+
 ## Working style the owner has asked for
 
 - Write in ASD-STE100 Simplified Technical English: short sentences, active

@@ -13,22 +13,23 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**64 entries: 50 git-backed, 14 recalled.** Entries are
+**65 entries: 51 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. **Eleven came from the owner**, all
+were caught by Claude rather than by review. **Twelve came from the owner**, all
 marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
 mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
 arm unrun), five on 2026-08-07 (moving the rules into the repository,
 correcting the refuted-explanation count, adding PROTOCOL.md §5 over Claude's
 objection, stating the reader's role in CLAUDE.md, and adding the consistency
-checker), and two on 2026-08-10 (directing the agentic LLM arm to run and
+checker), two on 2026-08-10 (directing the agentic LLM arm to run and
 identifying that the API key was never required; and adding PaySim as the
-second fraud dataset). Do not read this file as a
+second fraud dataset), and one on 2026-08-21 (directing the pre-registered
+PaySim discovery study to run, spending its holdout). Do not read this file as a
 record of a directed project.
 
 ---
@@ -1369,8 +1370,52 @@ needs a design argued first, not now.
 **Trigger:** Measurement/review. Flagged by the advisor while I was taking stock
 of open items — I was one move from designing the already-run IEEE comparison.
 **Reversible?:** Yes; a records-only change, no code touched, tests unaffected.
-**Source:** DESIGN.md Part 4 items 10 and 11 (DONE banners), CLAUDE.md item 11
-paragraph.
+**Source:** `d6e3669`, DESIGN.md Part 4 items 10 and 11 (DONE banners),
+CLAUDE.md item 11 paragraph.
+
+## 2026-08-21 — Ran the PaySim discovery study; H1 supported, the loop rediscovers the balance-error signal
+
+**Context:** The 2026-08-15 feasibility check (no holdout spent) found 0 of 72
+proposals cleared the gate on PaySim and diagnosed why: the balance-error signal
+is redundant with the raw balances already in `paysim-core`, so a feature that
+reconstructs it has no lift to add. It named the fix — a base set without the raw
+balances — and pre-registered it (`paysim_discovery_prereg.md`), ranked optional.
+The owner directed the run. To express the pre-reg's `base_columns = [step, type,
+amount]` I added a CLI base preset `paysim-core-nobalance` = `PAYSIM_CORE[:3]`
+(balances dropped from the base, kept in the frame), gated by a test asserting
+both halves of the mechanism.
+**Chose:** Run it, but gate the holdout behind a free `--no-holdout` dry run
+first (advisor's call): the dry run flipped feasibility's 0 accepts to 29, all
+balance-derived, confirming the wiring and that the gate would not halt empty —
+so the five scored seeds would actually decide the question, not waste the
+holdout. Result over seeds 0–4, one holdout each: mean gain +0.10188, positive
+5/5, a balance-derived feature every seed, zero contamination, `holdout_uses = 1`.
+**H1 supported.** Recorded with two framings the raw number would otherwise
+mislead on: the +0.10 is a saturation artifact (AUC hits a ~1.0 ceiling, so the
+tight seed spread is not a precision estimate and is not quoted as one), and the
+base is strong not gutted (0.897 AUC from `type` alone), which makes the finding
+sharper — a strong baseline still left the signal undiscovered and the sampler
+found it.
+**Rejected:** (a) Run the five scored seeds without the dry run — rejected: the
+pre-reg was never validated against the code (it named a base preset that did not
+exist), so a blind run risked spending holdout on a config that halts empty like
+feasibility. (b) Quote the between-seed sd as the invariant-9 precision reading —
+rejected: the endpoint saturated, so that sd measures a shared ceiling, not
+sampler reliability. (c) Read the +0.10 as deployment value — rejected and
+caveated everywhere: a deployed model keeps the raw balances; this base is
+weakened only to make discovery the variable. (d) Change the seed range after
+seeing the dry run's seed-0 dev accepts — rejected: the design was frozen and the
+holdout untouched, so deviating would itself be an unregistered post-hoc choice.
+**Trigger:** owner instruction. "ทำเลย / ทำต่อเลย" directed the run; the owner
+declined a clarifying question, which resolved the pre-reg's "decide it is worth
+the fits" gate.
+**Reversible?:** The holdout spend is not — PaySim seeds 0–4 are now used
+(`holdout_uses = 1` each). The code (CLI preset, test, scorer) is additive; 146
+tests pass. A different base or seed range would be a new pre-registration, not a
+re-run of this one.
+**Source:** DESIGN.md "PaySim discovery study", `experiments/paysim_discovery_
+prereg.md` (status RUN), `experiments/paysim_discovery.json`, runs
+`0e740fea230d b8882cf68394 0e466055fa70 99177073de64 39ef737cb588`.
 
 ## Known gaps in this log
 

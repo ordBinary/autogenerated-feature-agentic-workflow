@@ -86,7 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--base-cols",
-        choices=["auto", "ieee-core", "paysim-core"],
+        choices=["auto", "ieee-core", "paysim-core", "paysim-core-nobalance"],
         default="auto",
         help=(
             "Baseline feature set. 'ieee-core' uses TransactionAmt, C1-C14, "
@@ -94,7 +94,13 @@ def build_parser() -> argparse.ArgumentParser:
             "block is anonymised, largely redundant, and dominates fit time "
             "without changing what the loop is being asked to discover. "
             "'paysim-core' uses amount, step, type and the four balance "
-            "columns, leaving the near-unique account ids as group keys only."
+            "columns, leaving the near-unique account ids as group keys only. "
+            "'paysim-core-nobalance' drops the four balance columns from the "
+            "BASE only -- they stay in the frame for the DSL to build from -- "
+            "so the balance-error relationship is not pre-encoded in the "
+            "baseline and a feature that reconstructs it has real lift to add. "
+            "That is the design of the PaySim discovery study "
+            "(experiments/paysim_discovery_prereg.md); use it for nothing else."
         ),
     )
     p.add_argument(
@@ -199,6 +205,16 @@ def main(argv: list[str] | None = None) -> int:
 
         present = set(frame.columns)
         base_columns = [c for c in PAYSIM_CORE if c in present]
+    elif args.base_cols == "paysim-core-nobalance":
+        # The PaySim discovery study base: step, type, amount and NOT the four
+        # balance columns. Derived from PAYSIM_CORE[:3] so it cannot drift from
+        # the three columns the pre-registration fixed. The balance columns stay
+        # in `frame` -- only the base is weakened -- so the loop must discover
+        # the balance-error signal rather than read it pre-encoded.
+        from .data.paysim import PAYSIM_CORE
+
+        present = set(frame.columns)
+        base_columns = [c for c in PAYSIM_CORE[:3] if c in present]
     elif args.base_cols == "ieee-core":
         present = set(frame.columns)
         base_columns = [c for c in IEEE_CORE if c in present]
