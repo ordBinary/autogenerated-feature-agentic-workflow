@@ -1,10 +1,19 @@
 # Pre-registration: PaySim discovery study — can the loop rediscover the balance-error signal?
 
-**Status: pre-registration, READY TO RUN, not executed.** Owner decision
-2026-08-16 ranked this optional/lower-priority (the framework's *runs-on-a-second-
-dataset* validity goal is already met). This fixes the design so that if it is
-run, it is run against a rule chosen in advance and spends its single-use holdout
-once. Do not run it without deciding it is worth the fits.
+**Status: RUN 2026-08-21 — H1 SUPPORTED. Result in DESIGN.md "PaySim discovery
+study".** Owner directed the run. Five fresh seeds (0–4), one holdout each: mean
+holdout gain +0.10188, positive 5/5, a balance-derived feature accepted every
+seed, zero contamination. The +0.10 magnitude is a saturation artifact (AUC hits
+a ~1.0 ceiling) and is not a precision estimate; the yes/no discovery question is
+what it answers. One shot; not re-run. The pre-registration below is kept
+verbatim as the rule the run was judged against.
+
+**[Original status, before the run:]** pre-registration, READY TO RUN, not
+executed. Owner decision 2026-08-16 ranked this optional/lower-priority (the
+framework's *runs-on-a-second-dataset* validity goal is already met). This fixes
+the design so that if it is run, it is run against a rule chosen in advance and
+spends its single-use holdout once. Do not run it without deciding it is worth
+the fits.
 
 ## Why the feasibility check said "premature", and what this changes
 
