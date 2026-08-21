@@ -1,8 +1,28 @@
 # Pre-registration: item 11's base-redundancy hypothesis — do afd's keys, held out of the base, unblock the IEEE comparison?
 
-**Status: pre-registration, NOT run. Owner-directed (2026-08-21).** Written before
-any number exists for the keys-out-of-base configuration. Owner reviews this before
-any fits, as the domain-arm pre-reg was reviewed and item 10's was not.
+**Status: STAGE 1 RUN 2026-08-21 — FAILED at the pre-registered bar. Stage 2 NOT
+run (forbidden by the FAIL branch). Hypothesis refuted.** Owner directed stage 1
+(free, no holdout). Result: afd accepts a key-based feature on **1 of 3** throwaway
+seeds (90: yes / 91: 0 accepts / 92: 0 accepts), against the pre-registered bar of
+≥ 2 of 3 → **FAIL**. And the pass was softer than the count implies: 6 of seed 90's
+8 "key-based" accepts are `sub(C_i, card2)` — `card2` used as a raw *numeric* in a
+subtraction, not as a group key — so the counter's stated premise ("a key appears
+in an afd expr only as a group key in this schema") is wrong, and the gate was
+*generous* yet still failed. Two of three seeds accepted nothing at all on a
+32-column base (band ~0.003), consistent with the r = 0.91 planner-variance result
+and fork B's 60k `k_afd`≈0: the reduced schema starves afd regardless of what is in
+the base. **The PaySim contrast is the finding:** removing the raw balances from
+PaySim's base flipped 0 → 22–29 accepts on 5/5 seeds; removing the keys from IEEE's
+base gave 1/3 seeds anything, mostly not via aggregation. Same intervention, same
+mechanism hypothesis, opposite outcome — so base-redundancy was PaySim-specific,
+not a general explanation for afd finding nothing on a reduced schema. Item 11's
+open half stays closed. One shot; no re-run at more seeds or a looser gate
+(§ "One shot"). Full numbers: `item11_keys_out_stage1_seed{90,91,92}.json`.
+
+**[Original status, before the run:]** pre-registration, NOT run. Owner-directed
+(2026-08-21). Written before any number exists for the keys-out-of-base
+configuration. Owner reviews this before any fits, as the domain-arm pre-reg was
+reviewed and item 10's was not.
 
 ## Provenance disclosure (this design was chosen after seeing a failing config)
 

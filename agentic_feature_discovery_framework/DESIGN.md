@@ -2371,11 +2371,26 @@ the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
     afd's planner clears its noise band only near 120k (where the deployable
     +0.00537 lives), but 120k is exactly where OpenFE OOMs under the memory cap,
     and at 60k afd accepts 0.25 features per run and patience-halts. One shot; see
-    Part 3 "Fork B was run". **Genuinely still open** (a *different* design,
-    argued before it runs, not now): a venue where both tools are healthy at the
-    same row count — which fork B showed does not exist on this machine, so it
-    needs a bigger box or a base set that shrinks OpenFE's frame enough to fit
-    120k.
+    Part 3 "Fork B was run".
+
+    **CLOSED 2026-08-21 — probed, then the last lever pre-registered and refuted;
+    no venue on this machine.** (This block also appears via the item-11 probe
+    branch; on a merge, keep this fuller version.) The probe
+    (`item11_openfe_120k_probe.md`, no holdout) found OpenFE **does** fit 120k on
+    the symmetric 40-column schema (6.85 GB, n_jobs=1) — so "OpenFE OOMs at 120k"
+    was true only of the whole frame — but afd, restricted to those 40 columns,
+    accepts **0 features at 120k**. The tools miss each other in **column space**,
+    not row space. The one lever left, that afd's keys sit in the base and absorb
+    its aggregation signal (the PaySim redundancy), was pre-registered
+    (`item11_keys_out_of_base_prereg.md`) and **stage 1 refuted it**: keys held out
+    of the base gave afd a key-based accept on **1 of 3** seeds (bar ≥ 2 of 3), and
+    the one pass was mostly `card2`-as-numeric, not aggregation. Contrast PaySim,
+    where the same intervention flipped 0 → 22–29 accepts on 5/5 — so
+    base-redundancy was PaySim-specific, and the reduced schema starves afd
+    regardless of its base. Item 11's open half is **closed**: no venue here, and
+    the last lever is spent. Reopening needs a bigger box for whole-frame OpenFE,
+    or a genuinely lighter external baseline — a hardware/tooling change, not a
+    design one.
 
 ## Known threats to validity
 
