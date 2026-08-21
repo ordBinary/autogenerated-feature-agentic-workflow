@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**65 entries: 51 git-backed, 14 recalled.** Entries are
+**66 entries: 52 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -1373,6 +1373,45 @@ of open items — I was one move from designing the already-run IEEE comparison.
 **Source:** `d6e3669`, DESIGN.md Part 4 items 10 and 11 (DONE banners),
 CLAUDE.md item 11 paragraph.
 
+## 2026-08-21 — Probed item 11's open half; closed it, and corrected the "OpenFE OOMs at 120k" record
+
+**Context:** Item 11's open half was "a venue where afd and OpenFE both work at
+one row count," which fork B (60k) said does not exist and blamed on row count —
+afd needs ~120k, OpenFE (whole frame) OOMs there. Fork B named a lever that needs
+no bigger box: a reduced schema that makes OpenFE lighter. "Find a config where
+both work" is a search over configs, so the admissibility rule and probe points
+were fixed in a committed design note (`item11_openfe_120k_probe.md`) before the
+binding 120k number existed. No holdout consumed; all measurements are OpenFE cost
+or an afd `--no-holdout` band read on throwaway seeds 90/91.
+**Chose:** Record the open half as **answered: no venue on this machine**, and
+correct two now-wrong sentences in the fork-B writeup. Two measurements did it:
+(1) OpenFE **fits** 120k on the symmetric 40-column schema — 6.85 GB at n_jobs=1
+(curve: 30k 2.56 / 60k 3.83 / 90k 5.26 GB at n_jobs=2) — so "OpenFE OOMs at 120k"
+was true only of the whole frame; (2) afd restricted to those 40 columns accepts
+**0 features at 120k** (band ~0.002), matching fork B's own 60k k_afd≈0. So the
+missing overlap is in **column space**, not row space: OpenFE holds 40 columns and
+afd finds nothing in them, afd needs 431 and OpenFE cannot hold them. A bigger box
+therefore no longer obviously reopens item 11.
+**Rejected:** (a) Test the "keys-in-base absorb afd's signal" hypothesis by moving
+the symmetric keys out of the base and re-checking afd — rejected as the exact
+outer-loop trap: one config change chosen after seeing which config failed. It is
+left as a hypothesis (the PaySim redundancy mechanism again) for the owner, behind
+its own pre-registration. (b) Frame the symmetric schema as unfair to afd —
+rejected: equal ground was fork B's deliberate choice (the feasibility note argues
+for it); the honest reading is that equal ground is a venue where *neither* tool
+performs. (c) Re-measure 120k@n_jobs=2 for the true peak — not needed; it OOM'd at
+a 6 GB cap (a lower bound), and n_jobs=1 at 6.85 GB already clears the 10 GB
+admissibility ceiling. The j1>j2-extrapolation inversion is noted, unresolved.
+**Trigger:** Measurement. Claude-initiated under the owner's general "keep working"
+mandate, advisor-endorsed; not a specific directive, so not counted in the owner
+attribution above.
+**Reversible?:** Yes; records-only plus tracked probe artifacts. No holdout spent,
+no code changed (the CLI `paysim-core-nobalance` work is a separate commit). The
+open half can be reopened only behind a new pre-registration for the base-redundancy
+hypothesis.
+**Source:** `experiments/item11_openfe_120k_probe.md`, `ieee_openfe_feasibility_
+{60k_j2,90k_j2,120k_j1}.json`, `item11_afd_band_120k.json`; DESIGN.md Part 4 item
+11 and Part 3 "Fork B" correction.
 ## 2026-08-21 — Ran the PaySim discovery study; H1 supported, the loop rediscovers the balance-error signal
 
 **Context:** The 2026-08-15 feasibility check (no holdout spent) found 0 of 72
