@@ -13,13 +13,13 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**65 entries: 51 git-backed, 14 recalled.** Entries are
+**67 entries: 53 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. **Twelve came from the owner**, all
+were caught by Claude rather than by review. **Thirteen came from the owner**, all
 marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
 mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
@@ -28,8 +28,9 @@ correcting the refuted-explanation count, adding PROTOCOL.md §5 over Claude's
 objection, stating the reader's role in CLAUDE.md, and adding the consistency
 checker), two on 2026-08-10 (directing the agentic LLM arm to run and
 identifying that the API key was never required; and adding PaySim as the
-second fraud dataset), and one on 2026-08-21 (directing stage 1 of the
-keys-out-of-base test). Do not read this file as a
+second fraud dataset), and two on 2026-08-21 (directing the pre-registered
+PaySim discovery study to run, spending its holdout; and directing stage 1 of
+the keys-out-of-base test). Do not read this file as a
 record of a directed project.
 
 ---
@@ -1412,6 +1413,88 @@ is band-only), no code changed. Reopening item 11 needs new hardware or a new
 baseline, not a re-run of this test.
 **Source:** `experiments/item11_keys_out_of_base_prereg.md` (status FAILED),
 `item11_keys_out_stage1_seed{90,91,92}.json`; DESIGN.md Part 4 item 11 close.
+## 2026-08-21 — Probed item 11's open half; closed it, and corrected the "OpenFE OOMs at 120k" record
+
+**Context:** Item 11's open half was "a venue where afd and OpenFE both work at
+one row count," which fork B (60k) said does not exist and blamed on row count —
+afd needs ~120k, OpenFE (whole frame) OOMs there. Fork B named a lever that needs
+no bigger box: a reduced schema that makes OpenFE lighter. "Find a config where
+both work" is a search over configs, so the admissibility rule and probe points
+were fixed in a committed design note (`item11_openfe_120k_probe.md`) before the
+binding 120k number existed. No holdout consumed; all measurements are OpenFE cost
+or an afd `--no-holdout` band read on throwaway seeds 90/91.
+**Chose:** Record the open half as **answered: no venue on this machine**, and
+correct two now-wrong sentences in the fork-B writeup. Two measurements did it:
+(1) OpenFE **fits** 120k on the symmetric 40-column schema — 6.85 GB at n_jobs=1
+(curve: 30k 2.56 / 60k 3.83 / 90k 5.26 GB at n_jobs=2) — so "OpenFE OOMs at 120k"
+was true only of the whole frame; (2) afd restricted to those 40 columns accepts
+**0 features at 120k** (band ~0.002), matching fork B's own 60k k_afd≈0. So the
+missing overlap is in **column space**, not row space: OpenFE holds 40 columns and
+afd finds nothing in them, afd needs 431 and OpenFE cannot hold them. A bigger box
+therefore no longer obviously reopens item 11.
+**Rejected:** (a) Test the "keys-in-base absorb afd's signal" hypothesis by moving
+the symmetric keys out of the base and re-checking afd — rejected as the exact
+outer-loop trap: one config change chosen after seeing which config failed. It is
+left as a hypothesis (the PaySim redundancy mechanism again) for the owner, behind
+its own pre-registration. (b) Frame the symmetric schema as unfair to afd —
+rejected: equal ground was fork B's deliberate choice (the feasibility note argues
+for it); the honest reading is that equal ground is a venue where *neither* tool
+performs. (c) Re-measure 120k@n_jobs=2 for the true peak — not needed; it OOM'd at
+a 6 GB cap (a lower bound), and n_jobs=1 at 6.85 GB already clears the 10 GB
+admissibility ceiling. The j1>j2-extrapolation inversion is noted, unresolved.
+**Trigger:** Measurement. Claude-initiated under the owner's general "keep working"
+mandate, advisor-endorsed; not a specific directive, so not counted in the owner
+attribution above.
+**Reversible?:** Yes; records-only plus tracked probe artifacts. No holdout spent,
+no code changed (the CLI `paysim-core-nobalance` work is a separate commit). The
+open half can be reopened only behind a new pre-registration for the base-redundancy
+hypothesis.
+**Source:** `experiments/item11_openfe_120k_probe.md`, `ieee_openfe_feasibility_
+{60k_j2,90k_j2,120k_j1}.json`, `item11_afd_band_120k.json`; DESIGN.md Part 4 item
+11 and Part 3 "Fork B" correction.
+## 2026-08-21 — Ran the PaySim discovery study; H1 supported, the loop rediscovers the balance-error signal
+
+**Context:** The 2026-08-15 feasibility check (no holdout spent) found 0 of 72
+proposals cleared the gate on PaySim and diagnosed why: the balance-error signal
+is redundant with the raw balances already in `paysim-core`, so a feature that
+reconstructs it has no lift to add. It named the fix — a base set without the raw
+balances — and pre-registered it (`paysim_discovery_prereg.md`), ranked optional.
+The owner directed the run. To express the pre-reg's `base_columns = [step, type,
+amount]` I added a CLI base preset `paysim-core-nobalance` = `PAYSIM_CORE[:3]`
+(balances dropped from the base, kept in the frame), gated by a test asserting
+both halves of the mechanism.
+**Chose:** Run it, but gate the holdout behind a free `--no-holdout` dry run
+first (advisor's call): the dry run flipped feasibility's 0 accepts to 29, all
+balance-derived, confirming the wiring and that the gate would not halt empty —
+so the five scored seeds would actually decide the question, not waste the
+holdout. Result over seeds 0–4, one holdout each: mean gain +0.10188, positive
+5/5, a balance-derived feature every seed, zero contamination, `holdout_uses = 1`.
+**H1 supported.** Recorded with two framings the raw number would otherwise
+mislead on: the +0.10 is a saturation artifact (AUC hits a ~1.0 ceiling, so the
+tight seed spread is not a precision estimate and is not quoted as one), and the
+base is strong not gutted (0.897 AUC from `type` alone), which makes the finding
+sharper — a strong baseline still left the signal undiscovered and the sampler
+found it.
+**Rejected:** (a) Run the five scored seeds without the dry run — rejected: the
+pre-reg was never validated against the code (it named a base preset that did not
+exist), so a blind run risked spending holdout on a config that halts empty like
+feasibility. (b) Quote the between-seed sd as the invariant-9 precision reading —
+rejected: the endpoint saturated, so that sd measures a shared ceiling, not
+sampler reliability. (c) Read the +0.10 as deployment value — rejected and
+caveated everywhere: a deployed model keeps the raw balances; this base is
+weakened only to make discovery the variable. (d) Change the seed range after
+seeing the dry run's seed-0 dev accepts — rejected: the design was frozen and the
+holdout untouched, so deviating would itself be an unregistered post-hoc choice.
+**Trigger:** owner instruction. "ทำเลย / ทำต่อเลย" directed the run; the owner
+declined a clarifying question, which resolved the pre-reg's "decide it is worth
+the fits" gate.
+**Reversible?:** The holdout spend is not — PaySim seeds 0–4 are now used
+(`holdout_uses = 1` each). The code (CLI preset, test, scorer) is additive; 146
+tests pass. A different base or seed range would be a new pre-registration, not a
+re-run of this one.
+**Source:** DESIGN.md "PaySim discovery study", `experiments/paysim_discovery_
+prereg.md` (status RUN), `experiments/paysim_discovery.json`, runs
+`0e740fea230d b8882cf68394 0e466055fa70 99177073de64 39ef737cb588`.
 
 ## Known gaps in this log
 

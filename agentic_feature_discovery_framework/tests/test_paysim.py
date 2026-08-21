@@ -99,6 +99,28 @@ def test_paysim_core_columns_present(paysim_dir):
         assert c in frame.columns
 
 
+def test_nobalance_base_drops_balances_but_frame_keeps_them(paysim_dir):
+    """The PaySim discovery study's whole mechanism (experiments/
+    paysim_discovery_prereg.md): the base is [step, type, amount] with the four
+    balance columns REMOVED FROM THE BASE, but the balance columns stay in the
+    frame so the DSL can build the balance-error feature the loop must discover.
+    Pins both halves so neither can drift.
+    """
+    balances = ["oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest"]
+    # The base preset the CLI builds from PAYSIM_CORE[:3] (afd/cli.py,
+    # --base-cols paysim-core-nobalance). Assert its content by construction.
+    nobalance_base = PAYSIM_CORE[:3]
+    assert nobalance_base == ["step", "type", "amount"]
+    # Half 1: the base excludes every balance column.
+    for c in balances:
+        assert c not in nobalance_base
+    # Half 2: the balance columns are still in the loaded frame, available to
+    # the DSL -- without this the study tests nothing.
+    frame, _ = _load(paysim_dir)
+    for c in balances:
+        assert c in frame.columns
+
+
 def test_sample_rows_is_time_contiguous_prefix(paysim_dir):
     frame, spec = _load(paysim_dir, sample_rows=2)
     assert frame.height == 2

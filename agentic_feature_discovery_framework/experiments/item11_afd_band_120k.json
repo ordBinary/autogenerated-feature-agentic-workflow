@@ -1,0 +1,18 @@
+[
+  {
+    "seed": 90,
+    "n_cols": 40,
+    "noise_band": 0.0018774104230363576,
+    "n_accepted": 0,
+    "best_delta": 0.0,
+    "exprs": []
+  },
+  {
+    "seed": 91,
+    "n_cols": 40,
+    "noise_band": 0.0024319819116584217,
+    "n_accepted": 0,
+    "best_delta": 0.0,
+    "exprs": []
+  }
+]

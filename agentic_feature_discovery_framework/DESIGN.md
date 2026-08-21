@@ -1449,6 +1449,78 @@ picking the base set that makes PaySim accept is the outer-loop selection this
 framework exists to prevent. So the study stays un-pre-registered until that
 design is decided, and this check is recorded as the reason.
 
+### PaySim discovery study (2026-08-21) — H1 SUPPORTED: the loop rediscovers the balance-error signal
+
+The feasibility check above named the fix and pre-registered it
+(`experiments/paysim_discovery_prereg.md`, owner-approved, ranked optional): keep
+the balance columns in the frame but take them OUT of the base, so a feature that
+reconstructs the balance-error relationship has lift to add. Run once, five fresh
+seeds (0–4), one holdout each. Config reproduces the feasibility run exactly
+except the base set and holdout scoring:
+
+```
+python -m afd.cli --dataset paysim --sample-rows 1060000 \
+    --base-cols paysim-core-nobalance --ops causal --purge-seconds 3600 \
+    --evaluations 40 --patience 6 --seed <0..4>
+```
+
+Runs: `0e740fea230d 0`, `b8882cf68394 1`, `0e466055fa70 2`, `99177073de64 3`,
+`39ef737cb588 4` (recorded because `manifest.json` does not store `--base-cols`;
+these ids are the only repo record of which runs are the nobalance arm).
+
+| seed | base AUC | with features | holdout Δ | accepted | balance-derived |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 0.8976 | 0.9994 | +0.10175 | 29 | 27 |
+| 1 | 0.8967 | 0.9989 | +0.10220 | 28 | 25 |
+| 2 | 0.8971 | 0.9996 | +0.10247 | 22 | 22 |
+| 3 | 0.8965 | 0.9991 | +0.10257 | 23 | 22 |
+| 4 | 0.8992 | 0.9997 | +0.10042 | 29 | 22 |
+
+**Verdict: H1 SUPPORTED.** Mean holdout gain **+0.10188, positive 5/5**, a
+balance-derived feature accepted every seed (23.6 of them on average), and
+**zero contamination** — `any_non_causal` is false and every accepted feature is
+`severity: ok, max_frac_changed 0.0` on all five, so `--ops causal` held. Each
+holdout was scored once (`holdout_uses = 1`). The accepted set contains direct
+balance-difference reconstructions the feasibility draws never proposed —
+`sub(newbalanceDest, amount)`, `sub(oldbalanceOrg, oldbalanceDest)`,
+`abs(sub(newbalanceOrig, oldbalanceOrg))` — i.e. the loop found the balance-error
+family, not just a balance ratio.
+
+**The +0.10188 magnitude is a saturation artifact and carries no information.**
+`with features` sits within 0.001 of a 1.0 ceiling on every seed, because
+PaySim's balance-error fraud signature is near-deterministic. So the tight
+spread (0.10042–0.10257) is **five seeds hitting the same ceiling, not five
+seeds agreeing on a magnitude** — its sd must NOT be quoted as an invariant-9
+precision estimate, and is not. The study answers a yes/no question — can the
+sampler reach the balance-error family under a base that does not pre-encode it —
+and the answer is yes; how *well* it found it is unmeasurable once the metric
+saturates.
+
+**The base is strong, not gutted.** `[step, type, amount]` already scores
+**0.897 AUC** — PaySim fraud lives only in TRANSFER/CASH_OUT and tracks amount,
+so `type` alone carries most of the base signal. The finding is therefore the
+sharper one: a 0.897 baseline **still leaves the balance-error signal fully
+undiscovered**, and the control sampler finds it unaided. "A weak base makes any
+feature look good" would be the wrong reading.
+
+**Feasibility's redundancy claim is now confirmed by intervention, not
+inference.** The feasibility check measured that the balance-error identity adds
+only a sub-band sliver *because `paysim-core` already contains the raw balances*.
+Removing exactly those four columns from the base flipped the gate from **0
+accepts to 22–29**. That is the causal test the feasibility run could only
+reason toward.
+
+**What this does and does not claim** (pre-reg, kept attached to the number). It
+is a **discovery-capability** result: the sampler reaches the balance-error
+family when it is not handed the answer pre-encoded. It is **not** deployment
+value — a deployed PaySim model keeps the raw balances in its base and gets this
+signal for free; this base is weakened only to make discovery the variable under
+test. Still open, unchanged by a positive result: nothing here shows the LLM arm
+helps on PaySim (the guidance text is disqualified from refereeing it anyway),
+nor that discovery beats keeping the raw balances in a deployed base. The single-
+dataset-plus-oracle threat is further lifted; the framework now has a second
+fraud dataset on which the loop demonstrably discovers a known signal end to end.
+
 ## Item 12's three fixes: two are dead on arithmetic, and no run was needed
 
 `experiments/gate_metric_premises.py`. **No model fits.** This is an audit, not
@@ -1726,6 +1798,17 @@ this 14 GB machine where both work: 60k (both run, afd finds nothing) and 120k
 convenience, but shown infeasible by running the fork the owner chose. A machine
 with more memory (OpenFE at 120k) or a genuinely lighter external baseline would
 reopen it. **This is where item 11 rests.**
+
+**Correction (2026-08-21), two of the sentences above are now wrong.** A probe of
+the reduced-schema lever (`experiments/item11_openfe_120k_probe.md`, no holdout)
+found: OpenFE **does** run at 120k on the symmetric 40-column schema — 6.85 GB at
+n_jobs=1 — so "120k is exactly where OpenFE OOMs" holds only for the *whole* frame,
+not this schema. And "a machine with more memory would reopen it" no longer
+follows: on that same 40-column schema afd accepts **0 features at 120k** (two
+throwaway seeds, band ~0.002), so the missing overlap is in **column space** —
+OpenFE holds 40 columns and afd finds nothing in them; afd needs 431 and OpenFE
+cannot hold them. More memory buys whole-frame OpenFE but does not make afd's
+signal survive a schema OpenFE can hold. See Part 4 item 11 and the probe note.
 
 ## The bug that mattered
 
@@ -2374,8 +2457,7 @@ the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
     Part 3 "Fork B was run".
 
     **CLOSED 2026-08-21 — probed, then the last lever pre-registered and refuted;
-    no venue on this machine.** (This block also appears via the item-11 probe
-    branch; on a merge, keep this fuller version.) The probe
+    no venue on this machine.** The probe
     (`item11_openfe_120k_probe.md`, no holdout) found OpenFE **does** fit 120k on
     the symmetric 40-column schema (6.85 GB, n_jobs=1) — so "OpenFE OOMs at 120k"
     was true only of the whole frame — but afd, restricted to those 40 columns,
