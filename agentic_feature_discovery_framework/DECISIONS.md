@@ -13,13 +13,13 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**66 entries: 52 git-backed, 14 recalled.** Entries are
+**67 entries: 53 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. **Twelve came from the owner**, all
+were caught by Claude rather than by review. **Thirteen came from the owner**, all
 marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
 mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
@@ -28,8 +28,9 @@ correcting the refuted-explanation count, adding PROTOCOL.md §5 over Claude's
 objection, stating the reader's role in CLAUDE.md, and adding the consistency
 checker), two on 2026-08-10 (directing the agentic LLM arm to run and
 identifying that the API key was never required; and adding PaySim as the
-second fraud dataset), and one on 2026-08-21 (directing the pre-registered
-PaySim discovery study to run, spending its holdout). Do not read this file as a
+second fraud dataset), and two on 2026-08-21 (directing the pre-registered
+PaySim discovery study to run, spending its holdout; and directing stage 1 of
+the keys-out-of-base test). Do not read this file as a
 record of a directed project.
 
 ---
@@ -1373,6 +1374,45 @@ of open items — I was one move from designing the already-run IEEE comparison.
 **Source:** `d6e3669`, DESIGN.md Part 4 items 10 and 11 (DONE banners),
 CLAUDE.md item 11 paragraph.
 
+## 2026-08-21 — Stage 1 of the keys-out-of-base test refuted the base-redundancy hypothesis; item 11 closed
+
+**Context:** The item-11 probe left one hypothesis for why afd finds nothing on
+the symmetric 40-column schema: its 8 categorical keys sit in the base, which
+splits on them directly, so a causal aggregation over the same key adds no lift —
+the redundancy that suppressed PaySim under `paysim-core`. It was pre-registered
+(`item11_keys_out_of_base_prereg.md`) as a two-stage test with the provenance
+disclosed (the design was chosen after seeing the failing keys-in-base config).
+Stage 1 is free — an afd `--band-only` discovery read on the keys-out base, no
+holdout — and gates whether stage 2 (a scored run, fresh IEEE seeds 20-24) is
+worth the holdout.
+**Chose:** Run stage 1 (owner-directed), read the pre-registered gate, and stop.
+Result: afd accepts a key-based feature on **1 of 3** throwaway seeds (90 yes, 91
+and 92 zero accepts at all), against the bar of ≥ 2 of 3 → **FAIL, hypothesis
+refuted, stage 2 not run.** The refutation is firmer than 1/3 suggests: 6 of seed
+90's 8 "key-based" accepts are `sub(C_i, card2)` — `card2` as a raw numeric, not a
+group key — so the counter's premise ("a key appears only as a group key in this
+schema") was wrong and the gate was *generous*, yet it still failed. The PaySim
+contrast is the finding: the same intervention flipped PaySim 0 → 22–29 accepts on
+5/5 seeds; on IEEE it gave 1/3, mostly not via aggregation. Base-redundancy was
+PaySim-specific, not a general law; the reduced schema starves afd regardless of
+its base (r = 0.91 planner variance; fork B 60k k_afd≈0). **Item 11's open half is
+closed** — reopening needs a bigger box or a lighter baseline, a hardware/tooling
+change, not a design one.
+**Rejected:** (a) Read seed 90's pass as "the mechanism works, just high variance"
+— rejected: most of its hits are not aggregations, and the pre-registered bar is
+2/3; calling 1/3 a partial win is the post-hoc softening the bar exists to stop.
+(b) Re-run stage 1 at more seeds or run stage 2 anyway — forbidden by the pre-reg's
+one-shot clause (a looser gate chosen after a 1/3 result is the outer-loop trap).
+(c) Fix the key-counter and re-score — the fix is recorded for the next key-based
+gate, but re-scoring this run under a corrected counter after seeing it fail is the
+same trap; the FAIL stands on the counter that was fixed in advance.
+**Trigger:** owner instruction. The owner directed "run stage 1"; the design and
+gate were pre-registered and owner-reviewed first.
+**Reversible?:** The refutation is a records change; no holdout was spent (stage 1
+is band-only), no code changed. Reopening item 11 needs new hardware or a new
+baseline, not a re-run of this test.
+**Source:** `experiments/item11_keys_out_of_base_prereg.md` (status FAILED),
+`item11_keys_out_stage1_seed{90,91,92}.json`; DESIGN.md Part 4 item 11 close.
 ## 2026-08-21 — Probed item 11's open half; closed it, and corrected the "OpenFE OOMs at 120k" record
 
 **Context:** Item 11's open half was "a venue where afd and OpenFE both work at

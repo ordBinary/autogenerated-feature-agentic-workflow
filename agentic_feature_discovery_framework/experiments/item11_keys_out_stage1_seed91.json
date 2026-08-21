@@ -1,0 +1,16 @@
+{
+  "stage": 1,
+  "rows": [
+    {
+      "seed": 91,
+      "n_base": 32,
+      "noise_band": 0.002937644361673033,
+      "n_accepted": 0,
+      "n_key_accepts": 0,
+      "best_delta": 0.0,
+      "exprs": [],
+      "key_exprs": []
+    }
+  ],
+  "clears_key_based": 0
+}

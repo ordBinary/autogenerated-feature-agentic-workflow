@@ -2456,23 +2456,23 @@ the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
     and at 60k afd accepts 0.25 features per run and patience-halts. One shot; see
     Part 3 "Fork B was run".
 
-    **Probed 2026-08-21, and the open half is now answered: no venue on this
-    machine, and not for the reason fork B assumed.** Fork B named two levers — a
-    bigger box, or a lighter OpenFE via a reduced schema. The reduced-schema lever
-    was tested (`experiments/item11_openfe_120k_probe.md`, no holdout). Two
-    findings overturn the fork-B picture: (1) OpenFE **does** fit 120k on the
-    symmetric 40-column schema — 6.85 GB at n_jobs=1, so "OpenFE OOMs at 120k" was
-    true only of the *whole* frame, not this schema; but (2) afd, restricted to
-    those same 40 columns, accepts **0 features at 120k** over two throwaway seeds
-    (band ~0.002), matching fork B's own 60k `k_afd`≈0. So the tools have no
-    overlap in **column space**, not only row space: OpenFE holds 40 columns and
-    afd finds nothing in them, afd needs 431 columns and OpenFE cannot hold them.
-    Equal ground turns out to be a venue where *neither* performs, so **a bigger
-    box no longer obviously fixes this** — it buys whole-frame OpenFE, but nothing
-    says afd's signal survives a schema OpenFE can hold. One hypothesis is left for
-    the owner (the symmetric keys sit in the base and absorb afd's aggregation
-    signal, the PaySim redundancy again); testing it is a fresh pre-registration,
-    not a probe to run now.
+    **CLOSED 2026-08-21 — probed, then the last lever pre-registered and refuted;
+    no venue on this machine.** The probe
+    (`item11_openfe_120k_probe.md`, no holdout) found OpenFE **does** fit 120k on
+    the symmetric 40-column schema (6.85 GB, n_jobs=1) — so "OpenFE OOMs at 120k"
+    was true only of the whole frame — but afd, restricted to those 40 columns,
+    accepts **0 features at 120k**. The tools miss each other in **column space**,
+    not row space. The one lever left, that afd's keys sit in the base and absorb
+    its aggregation signal (the PaySim redundancy), was pre-registered
+    (`item11_keys_out_of_base_prereg.md`) and **stage 1 refuted it**: keys held out
+    of the base gave afd a key-based accept on **1 of 3** seeds (bar ≥ 2 of 3), and
+    the one pass was mostly `card2`-as-numeric, not aggregation. Contrast PaySim,
+    where the same intervention flipped 0 → 22–29 accepts on 5/5 — so
+    base-redundancy was PaySim-specific, and the reduced schema starves afd
+    regardless of its base. Item 11's open half is **closed**: no venue here, and
+    the last lever is spent. Reopening needs a bigger box for whole-frame OpenFE,
+    or a genuinely lighter external baseline — a hardware/tooling change, not a
+    design one.
 
 ## Known threats to validity
 
