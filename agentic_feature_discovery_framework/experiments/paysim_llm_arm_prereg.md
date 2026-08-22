@@ -1,7 +1,59 @@
 # Pre-registration (DRAFT): PaySim LLM arm — does agentic LLM planning beat random on a second fraud dataset?
 
-**Status: DRAFT, NOT run. For owner review.** Written before any PaySim
-LLM-vs-control number exists. The runner does not exist yet; this fixes the
+**Status: STAGE 1 RUN 2026-08-22 — FAILED. Stage 2 NOT run (forbidden by the FAIL
+branch). The PaySim LLM arm is closed; no holdout spent.** Owner directed the run
+after reviewing this design. Result (`experiments/paysim_llm_arm_stage1.py`,
+`paysim_llm_arm_stage1.json`): the best of 8 pre-specified well-specified mule
+features clears the per-seed band on **0 of 3** throwaway seeds (93/94/95), against
+the bar of ≥ 2 of 3 → **FAIL**.
+
+| seed | band | best mule feature | best delta | % of band |
+|---:|---:|---|---:|---:|
+| 93 | 0.00607 | `cmax_by(newbalanceOrig, nameDest)` | +0.00049 | 8 % |
+| 94 | 0.00629 | `cmax_by(newbalanceOrig, nameDest)` | +0.00074 | 12 % |
+| 95 | 0.00564 | `cmax_by(newbalanceOrig, nameDest)` | +0.00159 | 28 % |
+
+Four things the run establishes, beyond the bare FAIL:
+
+1. **The screen was never the binding constraint — intrinsic strength is.** Stage 1
+   hand-builds the features and scores them with `harness.score_feature`, which
+   compiles and evaluates on the *full* 1.06M frame; `execute_sample_rows` gates
+   only the orchestrator's cheap pre-filter (`afd/orchestrator.py:180`), which a
+   direct score never touches. So this is the family's **unscreened ceiling** — the
+   best a perfectly-specified mule feature could do — and it is far sub-band. No
+   screen fix could rescue it, which is a *stronger* FAIL than the pre-reg's
+   screen-focused framing anticipated.
+2. **Most of the family is negative, not merely weak.** `cmean_by(amount,
+   nameDest)` −0.00286, `cum_count_by(nameDest)` −0.00248; five of eight forms are
+   negative on two of three seeds. Destination aggregation *hurts* on top of
+   `paysim-core` — the same redundancy as the balance columns: the base already
+   carries what these add, and they contribute variance. This kills the mule route
+   more thoroughly than a near-miss would.
+3. **The one non-negative member aggregates a balance, not a velocity.**
+   `cmax_by(newbalanceOrig, nameDest)` is best on all three seeds — a *balance*
+   column over the destination key — while every pure-velocity form
+   (`cum_count_by`, `time_since_prev_by`, `cmean_by(amount,…)`) is negative. So
+   PaySim's destination-entity signal, such as it is, is still the balance signal
+   wearing a group key; there was no separate mule/velocity story to find.
+4. **The band is seed-variable, and feasibility's 0.00385 was one low seed.** Same
+   config exactly (n_folds 3, purge 3600, n_seeds 3, n_null 8, `paysim-core`);
+   only the seed differs, and the band spans 0.00564–0.00629 here vs feasibility's
+   single-seed 0.00385 (band CV ≈ 0.21, DESIGN item 7). The "56 % of band" in the
+   record was therefore optimistic; against a representative band the mule ceiling
+   is ~8–28 %, and even against 0.00385 it is only ~41 %.
+
+**So both PaySim venues fail, in opposite directions:** `paysim-core` makes
+balance-error redundant *and* the mule family sub-band-or-negative;
+`paysim-core-nobalance` makes balance-error so easy random saturates AUC 5/5. There
+is no PaySim configuration that hosts an LLM-vs-control contrast, and that is
+recorded at **zero holdout cost** — which is exactly what the two-stage gate was
+for. **No third venue is proposed:** a base tuned between the two until the
+contrast appears is the search this design exists to avoid. The item-10 oracle
+result stands alone; its transfer to a second fraud dataset is unmeasurable with
+the venues available.
+
+**[Original DRAFT status, before the run:]** DRAFT, NOT run. Written before any
+PaySim LLM-vs-control number exists. The runner does not exist yet; this fixes the
 design, the venue, the endpoint and the losing condition first, so the owner
 reviews them before any fits (as the domain-arm pre-reg was reviewed, and item
 10's was not).
