@@ -476,9 +476,25 @@ so the finding is that a 0.897 baseline still leaves the balance-error signal
 undiscovered and the control sampler finds it unaided. Feasibility's "redundant
 with the raw balances" is now confirmed BY INTERVENTION: removing those four
 columns flipped the gate 0 → 22–29 accepts. **Discovery-capability claim only, not
-deployment value** (a deployed model keeps balances and gets this for free). Still
-open: nothing here shows the LLM arm helps on PaySim, nor that discovery beats
-keeping raw balances. See DESIGN.md "PaySim discovery study".
+deployment value** (a deployed model keeps balances and gets this for free). See
+DESIGN.md "PaySim discovery study".
+
+**Done 2026-08-22: PaySim LLM arm — pre-registered, stage 1 RUN, FAILED; closed on
+PaySim, no holdout spent.** Tests whether item 10's oracle LLM-beats-random edge
+transfers to PaySim. The design used `paysim-core` (balances IN, so balance-error
+is redundant → reciting PaySim's public signal is worthless), leaving the
+`nameDest` mule aggregation as the only reachable route (general domain reasoning,
+not recitation). Stage 1 (free) scored the family's unscreened ceiling — 8
+pre-specified well-specified destination aggregations, `score_feature` on the full
+1.06M frame — against the per-seed band: **best clears on 0/3 seeds (8/12/28 % of
+band)**. Most of the family is *negative* (destination aggregation hurts on
+`paysim-core`, the balance redundancy again), and the one non-negative member
+aggregates a balance, not a velocity — there was no separate mule story. So **both
+PaySim venues fail in opposite directions**: `paysim-core` sub-band,
+`paysim-core-nobalance` saturates random 5/5. PaySim cannot host an LLM-vs-control
+contrast; the item-10 oracle result stands alone. No third venue proposed (a base
+tuned between the two is the search the design avoids). See
+`experiments/paysim_llm_arm_prereg.md` (status FAILED).
 
 ## Working style the owner has asked for
 
