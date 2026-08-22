@@ -1978,7 +1978,7 @@ independent review agent.
     accepts" endpoint just to reopen a settled tradeoff is effort chasing a knob
     whose incumbent already wins on the false-accept axis. The question is not
     live; `n_folds = 3` is the decision.
-12. **Make precision at capacity usable as a gate.** It is measured but cannot
+12. ~~**Make precision at capacity usable as a gate.**~~ **CLOSED — AUC stays the gate (see below).** It is measured but cannot
     decide, because its noise band is wider than the effects it judges (see
     Part 3). Three candidate fixes were named here. **Two are now dead on
     arithmetic, at no cost in fits** (`experiments/gate_metric_premises.py`):
@@ -2329,7 +2329,7 @@ the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
 
 ## The actual experiment
 
-10. **Run the LLM arm** against the control arm at equal evaluation budget.
+10. ~~**Run the LLM arm** against the control arm at equal evaluation budget.~~ **DONE — agentic route, no API key; see the banner below.**
     ~~**Unblocked, and costed: 17 seeds per arm.**~~
 
     **DONE 2026-08-10, and by a fourth route none of the analysis below
@@ -2416,7 +2416,7 @@ the domain arm's recovery (0.81) is now level with the generic arm's (0.77). So:
     prompt or proposal, so no one who knows the answer key touches the loop. The
     block was a money-plus-hardware block on *one way of running an LLM*, not on
     the question. See the DONE banner at the top of this item and Part 3.]**
-11. **Integrate external baselines.** The premise stands — without them this is
+11. ~~**Integrate external baselines.**~~ **DONE — OpenFE both venues; the open half is CLOSED (see below).** The premise stands — without them this is
     internally valid and not comparable to published work. What was wrong was
     treating five tools as one job. **They have three different blockers, and
     only one of the five is actually runnable here.**

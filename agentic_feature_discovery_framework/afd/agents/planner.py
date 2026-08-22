@@ -24,7 +24,7 @@ import math
 import random
 import re
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Callable
 
 from ..contracts import DatasetSpec, FeatureCandidate, RunState
 from ..dsl import CAT, CONST, NUM, OPS, TIME, canonicalize, compile_expr, op_summary
@@ -202,21 +202,6 @@ def frame_key_structure(frame, spec: DatasetSpec) -> Callable[[str], float]:
         return cache[expr]
 
     return structure
-
-
-class Planner(Protocol):
-    """What the orchestrator requires of any planner."""
-
-    name: str
-
-    def propose(
-        self,
-        spec: DatasetSpec,
-        state: RunState,
-        memory_digest: str = "",
-        n: int = 10,
-    ) -> list[FeatureCandidate]:
-        ...
 
 
 # ---------------------------------------------------------------------------

@@ -34,7 +34,6 @@ Two notes on the reject reasons chosen here:
 from __future__ import annotations
 
 import ast
-from typing import Iterable
 
 from ..contracts import DatasetSpec, FeatureCandidate, RejectReason, Stage
 from ..dsl import CAT, CONST, NUM, OPS, TIME, CompileError, canonicalize
@@ -492,10 +491,3 @@ def referenced_columns(expr: str) -> list[str]:
             if node.id not in seen:
                 seen.append(node.id)
     return seen
-
-
-def validate_many(
-    candidates: Iterable[FeatureCandidate], spec: DatasetSpec
-) -> list[FeatureCandidate]:
-    """Convenience: static-validate a batch, preserving order."""
-    return [validate_static(c, spec) for c in candidates]
