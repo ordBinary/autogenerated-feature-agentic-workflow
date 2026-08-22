@@ -1,0 +1,189 @@
+{
+  "rows": [
+    {
+      "seed": 93,
+      "band": 0.0060724052087103705,
+      "best": {
+        "expr": "cmax_by(newbalanceOrig, nameDest)",
+        "delta": 0.0004946895940005759,
+        "snr": 0.3961646091133098,
+        "pct_band": 8.146518175219665
+      },
+      "clears": false,
+      "scores": [
+        {
+          "expr": "cum_count_by(nameDest)",
+          "delta": -0.002475191953467077,
+          "snr": 1.6569872636065301,
+          "pct_band": -40.7613106898172
+        },
+        {
+          "expr": "cmean_by(amount, nameDest)",
+          "delta": -0.002863339017597882,
+          "snr": 2.2745168412051253,
+          "pct_band": -47.15329295697618
+        },
+        {
+          "expr": "cmax_by(amount, nameDest)",
+          "delta": -0.0020129363254524327,
+          "snr": 1.9428025192347433,
+          "pct_band": -33.14891309567154
+        },
+        {
+          "expr": "cstd_by(amount, nameDest)",
+          "delta": -0.001802084160116303,
+          "snr": 1.5868040650472528,
+          "pct_band": -29.676612448908386
+        },
+        {
+          "expr": "cmax_by(newbalanceOrig, nameDest)",
+          "delta": 0.0004946895940005759,
+          "snr": 0.3961646091133098,
+          "pct_band": 8.146518175219665
+        },
+        {
+          "expr": "delta_prev_by(oldbalanceOrg, nameDest)",
+          "delta": -0.0006592750075809691,
+          "snr": 0.9826192623526463,
+          "pct_band": -10.856900765372062
+        },
+        {
+          "expr": "time_since_prev_by(TransactionDT, nameDest)",
+          "delta": -0.002142133835559871,
+          "snr": 2.5871555886786552,
+          "pct_band": -35.27652984170349
+        },
+        {
+          "expr": "cratio_to_mean_by(amount, nameDest)",
+          "delta": -4.803541207391386e-06,
+          "snr": 0.007491076960613046,
+          "pct_band": -0.07910442472615459
+        }
+      ]
+    },
+    {
+      "seed": 94,
+      "band": 0.00629313255225928,
+      "best": {
+        "expr": "cmax_by(newbalanceOrig, nameDest)",
+        "delta": 0.0007351429531316573,
+        "snr": 0.5707143634630212,
+        "pct_band": 11.68166961408966
+      },
+      "clears": false,
+      "scores": [
+        {
+          "expr": "cum_count_by(nameDest)",
+          "delta": -0.002097043684793477,
+          "snr": 1.3820907368399222,
+          "pct_band": -33.32273184108641
+        },
+        {
+          "expr": "cmean_by(amount, nameDest)",
+          "delta": -0.0024628112988877384,
+          "snr": 2.0035752862833816,
+          "pct_band": -39.134902664708235
+        },
+        {
+          "expr": "cmax_by(amount, nameDest)",
+          "delta": -0.001227505343492499,
+          "snr": 0.9542182962486958,
+          "pct_band": -19.50547415454988
+        },
+        {
+          "expr": "cstd_by(amount, nameDest)",
+          "delta": -0.001661449204873951,
+          "snr": 1.4300093140507,
+          "pct_band": -26.400988555015875
+        },
+        {
+          "expr": "cmax_by(newbalanceOrig, nameDest)",
+          "delta": 0.0007351429531316573,
+          "snr": 0.5707143634630212,
+          "pct_band": 11.68166961408966
+        },
+        {
+          "expr": "delta_prev_by(oldbalanceOrg, nameDest)",
+          "delta": -0.00010739757236101334,
+          "snr": 0.09486835563864324,
+          "pct_band": -1.7065836682950026
+        },
+        {
+          "expr": "time_since_prev_by(TransactionDT, nameDest)",
+          "delta": -0.002006132284960654,
+          "snr": 2.4463735459055194,
+          "pct_band": -31.878119017856026
+        },
+        {
+          "expr": "cratio_to_mean_by(amount, nameDest)",
+          "delta": -0.0001344310252612033,
+          "snr": 0.15963351047237562,
+          "pct_band": -2.136154357863344
+        }
+      ]
+    },
+    {
+      "seed": 95,
+      "band": 0.005639280049836347,
+      "best": {
+        "expr": "cmax_by(newbalanceOrig, nameDest)",
+        "delta": 0.0015930265380664653,
+        "snr": 1.0625300255277206,
+        "pct_band": 28.248757358888305
+      },
+      "clears": false,
+      "scores": [
+        {
+          "expr": "cum_count_by(nameDest)",
+          "delta": -0.0004972083318471876,
+          "snr": 0.4137754228346189,
+          "pct_band": -8.816876045402582
+        },
+        {
+          "expr": "cmean_by(amount, nameDest)",
+          "delta": -0.0019116008258663391,
+          "snr": 1.8559106576483027,
+          "pct_band": -33.89795876375769
+        },
+        {
+          "expr": "cmax_by(amount, nameDest)",
+          "delta": 0.0001220921486006684,
+          "snr": 0.116596730087057,
+          "pct_band": 2.1650307755900777
+        },
+        {
+          "expr": "cstd_by(amount, nameDest)",
+          "delta": -0.00037475734426141286,
+          "snr": 0.743569026734887,
+          "pct_band": -6.6454820641916585
+        },
+        {
+          "expr": "cmax_by(newbalanceOrig, nameDest)",
+          "delta": 0.0015930265380664653,
+          "snr": 1.0625300255277206,
+          "pct_band": 28.248757358888305
+        },
+        {
+          "expr": "delta_prev_by(oldbalanceOrg, nameDest)",
+          "delta": 0.0006600434194871848,
+          "snr": 0.5295265834340487,
+          "pct_band": 11.70439158286419
+        },
+        {
+          "expr": "time_since_prev_by(TransactionDT, nameDest)",
+          "delta": -0.000699861874867073,
+          "snr": 1.0679225053446906,
+          "pct_band": -12.410482697829186
+        },
+        {
+          "expr": "cratio_to_mean_by(amount, nameDest)",
+          "delta": 6.941683605728628e-05,
+          "snr": 0.07952094222598068,
+          "pct_band": 1.2309520974987007
+        }
+      ]
+    }
+  ],
+  "n_clear": 0,
+  "gate": "FAIL (no clean LLM venue on PaySim; do not run Stage 2)"
+}

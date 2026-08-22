@@ -13,13 +13,13 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**67 entries: 53 git-backed, 14 recalled.** Entries are
+**68 entries: 54 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
 A note on attribution before you read. Almost every decision here was made by
 Claude working unattended, and most of the corrections to Claude's own work
-were caught by Claude rather than by review. **Thirteen came from the owner**, all
+were caught by Claude rather than by review. **Fourteen came from the owner**, all
 marked `owner instruction` in `Trigger:` — four on 2026-08-06 (cutting the
 sampling prior back after challenging its size, moving the endpoint from the
 mean to the spread, stopping at UNRESOLVED without re-tuning, leaving the LLM
@@ -28,9 +28,10 @@ correcting the refuted-explanation count, adding PROTOCOL.md §5 over Claude's
 objection, stating the reader's role in CLAUDE.md, and adding the consistency
 checker), two on 2026-08-10 (directing the agentic LLM arm to run and
 identifying that the API key was never required; and adding PaySim as the
-second fraud dataset), and two on 2026-08-21 (directing the pre-registered
+second fraud dataset), two on 2026-08-21 (directing the pre-registered
 PaySim discovery study to run, spending its holdout; and directing stage 1 of
-the keys-out-of-base test). Do not read this file as a
+the keys-out-of-base test), and one on 2026-08-22 (directing stage 1 of the
+PaySim LLM arm). Do not read this file as a
 record of a directed project.
 
 ---
@@ -1495,6 +1496,44 @@ re-run of this one.
 **Source:** DESIGN.md "PaySim discovery study", `experiments/paysim_discovery_
 prereg.md` (status RUN), `experiments/paysim_discovery.json`, runs
 `0e740fea230d b8882cf68394 0e466055fa70 99177073de64 39ef737cb588`.
+
+## 2026-08-22 — Stage 1 of the PaySim LLM arm failed; the LLM arm is closed on PaySim, no holdout spent
+
+**Context:** Item 10 showed the agentic LLM planner beats random on the oracle
+(t = 6.29). The PaySim LLM arm was pre-registered to test whether that transfers
+to a second, interpretable fraud dataset. The design's venue — `paysim-core` base,
+so the memorizable balance-error signal is redundant and only the mule/velocity
+aggregation over `nameDest` is a reachable route — was chosen to neutralise
+recitation. Stage 1 (free, no holdout) gates whether that mule signal is real: it
+hand-builds 8 pre-specified well-specified destination aggregations and scores
+them at full rows against the per-seed band.
+**Chose:** Run stage 1 (owner-directed) and stop at its gate. The best mule
+feature clears the band on **0 of 3** seeds (93/94/95; best 8/12/28 % of band) →
+**FAIL, Stage 2 not run, the PaySim LLM arm is closed.** Four findings sharpen it:
+the run measures the family's *unscreened ceiling* (`score_feature` evaluates on
+the full frame; `execute_sample_rows` gates only the planner pre-filter,
+`orchestrator.py:180`), so no screen fix could rescue it; most of the family is
+*negative*, i.e. destination aggregation hurts on top of `paysim-core` (the
+balance-column redundancy again); the one non-negative member
+(`cmax_by(newbalanceOrig, nameDest)`) aggregates a *balance*, not a velocity, so
+there was no separate mule story; and the band is seed-variable (0.0056–0.0063 vs
+feasibility's single-seed 0.00385), so the recorded "56 % of band" was optimistic.
+Both PaySim venues now fail in opposite directions — `paysim-core` sub-band,
+`paysim-core-nobalance` saturates random 5/5 — so PaySim cannot host the contrast.
+**Rejected:** (a) Propose a third venue, a base tuned between the two until the
+contrast appears — rejected as the exact search the two-stage design exists to
+prevent. (b) Raise `execute_sample_rows` and re-run — rejected: a direct
+`score_feature` is already unscreened, so the screen was never the constraint; the
+ceiling is intrinsically sub-band. (c) Read seed 95's 28 % as "close" — rejected:
+28 % of the narrowest measured band, family mostly negative, bar is 100 %.
+**Trigger:** owner instruction. The owner directed "run stage 1" after reviewing
+the pre-registration (merged as PR #10).
+**Reversible?:** The refutation is records-only; stage 1 spent no holdout and
+changed no framework code (the stage-1 script is a new experiment file). Reopening
+the PaySim LLM arm needs a genuinely new venue argued in a fresh pre-registration,
+not a tuned base.
+**Source:** `experiments/paysim_llm_arm_prereg.md` (status FAILED),
+`experiments/paysim_llm_arm_stage1.py`, `paysim_llm_arm_stage1.json`.
 
 ## Known gaps in this log
 
