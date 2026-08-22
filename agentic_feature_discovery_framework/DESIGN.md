@@ -2139,6 +2139,22 @@ independent review agent.
    re-run.** Adoption would also oblige an end-to-end headline re-measurement,
    which no proposal-level number can stand in for.
 
+   **The "more seeds" successor was pre-registered and RUN 2026-08-22 — still
+   UNRESOLVED at the powered n, and the n=60 pilot was optimistic.**
+   `window_ops_218_prereg.md` fixed n=218 (the item's own number) before running,
+   everything else identical, read once. Result over 218 seeds: five-signal hit
+   rate **A 0.357 / B 0.368, paired +0.011, t = 0.84** — the gap *shrank* from the
+   n=60 pilot's +0.026, not grew (arm A identical at 0.357; arm B fell 0.383 →
+   0.368 as the extra 158 seeds pulled it down). So "+0.027 needs 218" was a
+   projection off an underpowered pilot, and the true proposal-level effect is
+   both smaller and unresolved at proper power. The VETO passes (four-signal ratio
+   **0.943**, right on the 0.92 dilution prediction), and the window burst signal
+   is reached in only **15.6%** of arm-B runs — the four-value window size still
+   scatters the family. **The window ops stay withheld, now on a properly-powered
+   basis rather than a noisy null.** The "fewer window sizes" branch is a separate
+   successor needing its own pre-registration; it is not opened. See
+   `window_ops_check_n218.json`.
+
    **Quantile binning — built, measured, withheld (2026-08-15).** `qbin(x, k)`
    buckets a numeric column into k quantile bands and returns it AS A CATEGORICAL,
    so a continuous column can finally be a group key (`count_by(qbin(amount, 4))`)

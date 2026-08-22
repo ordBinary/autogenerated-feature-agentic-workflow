@@ -13,7 +13,7 @@ the reasoning, the entry points at it instead of restating it.
 > than the git-backed entries — if a recalled entry contradicts a commit, the
 > commit wins.
 
-**67 entries: 53 git-backed, 14 recalled.** Entries are
+**68 entries: 54 git-backed, 14 recalled.** Entries are
 chronological; recalled ones sit in the same sequence, flagged only by
 `Source:`.
 
@@ -1495,6 +1495,36 @@ re-run of this one.
 **Source:** DESIGN.md "PaySim discovery study", `experiments/paysim_discovery_
 prereg.md` (status RUN), `experiments/paysim_discovery.json`, runs
 `0e740fea230d b8882cf68394 0e466055fa70 99177073de64 39ef737cb588`.
+
+## 2026-08-22 — Window-ops proposal check, re-run at powered n=218; still unresolved, and the n=60 pilot was optimistic
+
+**Context:** Item 9's window-ops proposal-level check was unresolved at n=60
+(five-signal hit rate +0.026, t=1.05, bar t>2). DESIGN said "+0.027 needs 218"
+seeds and flagged "more seeds" as a successor that "must state its change before
+running. Not re-run." So a naive re-run was forbidden; a pre-registered successor
+was the compliant route.
+**Chose:** Pre-register the "more seeds" successor first
+(`window_ops_218_prereg.md`) — n fixed at 218 (the item's own number, from the
+n=60 pilot effect size), everything else identical, read once, no optional
+stopping — then run it (free: proposals only, no fits, no holdout). Result: five-
+signal hit rate A 0.357 / B 0.368, paired **+0.011, t = 0.84** → still UNRESOLVED;
+VETO passes (four-signal ratio 0.943, matching the 0.92 dilution prediction). The
+gap *shrank* from the pilot's +0.026 (arm A identical at 0.357; arm B fell 0.383 →
+0.368 as the extra 158 seeds pulled it down), so the pilot was optimistic and the
+proposal-level effect is small and unresolved at proper power. **Window ops stay
+withheld — now on a powered basis, not a noisy null.**
+**Rejected:** (a) Naive re-run at 218 seeds without a fresh pre-registration —
+rejected as the "Not re-run" trap the item named. (b) Read the pilot's +0.026 as
+evidence toward adoption — rejected: it did not survive powering, a textbook
+underpowered-pilot regression. (c) Open the "fewer window sizes" branch in the
+same breath — rejected: a different successor needing its own pre-registration.
+**Trigger:** Measurement. Claude-initiated under the owner's general "keep working"
+mandate; not a specific directive, so not counted in the owner attribution above.
+**Reversible?:** Records-only; proposals only, no holdout, no framework code
+changed. The ops remain in `afd/dsl.py` withheld, adoption still gated on an
+owner-approved end-to-end headline re-measurement.
+**Source:** `experiments/window_ops_218_prereg.md` (status RUN, UNRESOLVED),
+`experiments/window_ops_check_n218.json`; DESIGN.md item 9.
 
 ## Known gaps in this log
 

@@ -1,6 +1,14 @@
 # Pre-registration: window-ops proposal check, powered — the "more seeds" successor
 
-**Status: pre-registration. Written and committed BEFORE the n=218 numbers exist.**
+**Status: RUN 2026-08-22 — UNRESOLVED at n=218; window ops stay withheld.** Five-
+signal hit rate A 0.357 / B 0.368, paired **+0.011, t = 0.84** (bar t > 2) → FAIL
+primary; VETO passes (four-signal ratio 0.943). The gap *shrank* from the n=60
+pilot's +0.026 — the pilot was optimistic, and the proposal-level effect is small
+and unresolved at proper power. Read once, as pre-registered; not re-run. Full
+numbers in `window_ops_check_n218.json` and DESIGN.md item 9. The
+pre-registration below is kept verbatim as the rule the run was judged against.
+
+**Written and committed BEFORE the n=218 numbers existed.**
 
 Item 9's window-ops check (`window_ops_check.py`) ran at n=60 and came back
 **unresolved**: arm B's five-signal hit rate beat arm A's by +0.026 (0.357 →
