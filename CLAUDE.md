@@ -310,6 +310,16 @@ four-value window size. **n = 60 was chosen because proposals are free, not
 from a power calculation; the effect needs 218.** Cheap does not mean
 sufficient.
 
+**Done 2026-08-22: the n=218 successor — pre-registered, RUN, STILL UNRESOLVED;
+the n=60 pilot was optimistic.** `window_ops_218_prereg.md` fixed n=218 (the
+number above) before running, read once. Five-signal hit rate A 0.357 / B 0.368,
+paired **+0.011, t = 0.84** — the gap *shrank* from the pilot's +0.026 (arm A
+identical; arm B fell 0.383 → 0.368 under the extra 158 seeds). VETO passes (ratio
+0.943). So "+0.027 needs 218" was a projection off an underpowered pilot; the true
+proposal-level effect is small and unresolved at power. **Window ops stay
+withheld, now on a powered basis.** Textbook underpowered-pilot regression — a
+reminder for the next "just run more seeds" temptation.
+
 **Done 2026-08-15: item 9's other half — `qbin` (quantile binning) built,
 measured, withheld; string ops deferred.** `qbin(x, k)` buckets a numeric into k
 quantile bands and returns a CATEGORICAL, so a continuous column can be a group
